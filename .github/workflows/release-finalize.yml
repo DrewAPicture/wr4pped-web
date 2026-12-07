@@ -31,7 +31,11 @@ jobs:
           git push origin "${{ steps.version.outputs.version }}"
 
       - name: Sync prod branch to main at this tag
-        run: git push origin main:prod --force
+        # Plain (non-force) push: prod only ever needs to fast-forward to main's
+        # history here, since this runs right after merging into main. Dropping
+        # --force lets a non_fast_forward ruleset on prod block any other actor's
+        # force-push without needing to exempt this workflow.
+        run: git push origin main:prod
 
       - name: Create GitHub release
         env:

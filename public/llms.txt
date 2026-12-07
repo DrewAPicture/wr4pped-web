@@ -1,0 +1,14 @@
+# wr4pped
+
+> wr4pped hosts and renders shareable "year in review" dashboards generated from a user's own data. A user publishes a GitHub Gist containing a wr4pped data blob, and wr4pped renders it as a public, themed dashboard anyone can view without logging in.
+
+Publishing requires logging in with GitHub (identity only — no account scopes are requested, and only public gists are supported). Viewing a published dashboard requires no login.
+
+## Docs
+
+- [Home](/): overview and sign-in.
+- [Dashboard](/dashboard): publish a gist, or manage your previously-published dashboards (requires login).
+
+## Examples
+
+- A published dashboard lives at `/w/<slug>` — a unique link per published gist.

@@ -1,0 +1,19 @@
+{
+  "name": "wr4pped",
+  "version": "1.0.0",
+  "description": "Publish and host wr4pped-style yearly recap dashboards from GitHub gists.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "echo build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0",
+    "cookie-parser": "^1.4.6",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

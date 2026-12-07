@@ -1,0 +1,742 @@
+<title>★☆ MY GITHUB WR4PPED PAGE ☆★</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: same structure as the other templates (header/badges/tabs/bento) — GEOCITIES skin:
+   EVERYTHING WRONG with 1998 personal homepages, on purpose. Tiled bg, clashing fonts, rainbow rules,
+   too many borders in some spots and none in others, blink/marquee text, visitor counter, under-construction gifs (css-faked). */
+:root{
+  --bg:#000080;
+  --panel:#c0c0c0;
+  --panel2:transparent;
+  --dark-text:#00ffff;
+  --hotpink:#ff00ff;
+  --lime:#00ff00;
+  --yellow:#ffff00;
+  --red:#ff0000;
+  --cyan:#00ffff;
+  --orange:#ff8000;
+  --text:#e8e8ff;
+}
+*{box-sizing:border-box}
+body{
+  background-color:var(--bg);
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255,0,255,0.15) 0 10px, transparent 10px 20px),
+    repeating-linear-gradient(-45deg, rgba(0,255,255,0.12) 0 14px, transparent 14px 28px);
+  color:var(--text);
+  font-family:"Comic Sans MS","Comic Sans",cursive,sans-serif;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:16px 48px;
+  overflow-x:hidden;
+}
+.times{font-family:"Times New Roman",Georgia,serif}
+.courier{font-family:"Courier New",monospace}
+
+/* rainbow text, used sparingly-ironically-liberally */
+.rainbow{
+  background:linear-gradient(90deg, var(--red), var(--orange), var(--yellow), var(--lime), var(--cyan), var(--hotpink), var(--red));
+  background-size:200% auto;
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  animation:rainbow-move 3s linear infinite;
+  font-weight:bold;
+}
+@keyframes rainbow-move{to{background-position:200% center}}
+
+.blink{animation:blink-anim 1s steps(1) infinite}
+@keyframes blink-anim{50%{opacity:0}}
+
+/* marquee (CSS-only, since <marquee> is dead but the vibe isn't) */
+.marquee-wrap{
+  overflow:hidden; white-space:nowrap; background:var(--hotpink); border:4px ridge var(--yellow);
+  padding:6px 0; margin-bottom:14px;
+}
+.marquee-track{display:inline-block; padding-left:100%; animation:marquee-scroll 14s linear infinite}
+@keyframes marquee-scroll{from{transform:translateX(0)} to{transform:translateX(-100%)}}
+.marquee-track span{color:var(--yellow); font-weight:bold; font-size:15px; margin-right:60px; text-shadow:1px 1px 0 var(--bg)}
+
+.under-construction{
+  display:flex; align-items:center; gap:10px; justify-content:center;
+  background:repeating-linear-gradient(45deg, var(--yellow) 0 12px, #000 12px 24px);
+  border:4px dashed var(--red); padding:10px; margin-bottom:16px; flex-wrap:wrap;
+}
+.under-construction .sign{
+  background:var(--yellow); color:#000; border:3px solid #000; padding:4px 10px;
+  font-weight:bold; font-size:12px; transform:rotate(-2deg);
+  animation:wobble 1.8s ease-in-out infinite;
+}
+@keyframes wobble{0%,100%{transform:rotate(-2deg)} 50%{transform:rotate(2deg)}}
+.under-construction .cone{font-size:22px; animation:bounce-cone 0.6s ease-in-out infinite}
+@keyframes bounce-cone{0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)}}
+
+.wrap{max-width:720px; margin:0 auto; position:relative; z-index:1}
+
+/* TOO MANY BORDERS on the banner table */
+.banner-table{
+  width:100%; border-collapse:collapse; margin-bottom:16px;
+  background:var(--panel2); border:6px double var(--hotpink);
+}
+.banner-table td{border:3px groove var(--cyan); padding:14px; text-align:center}
+.banner h1{
+  margin:4px 0; font-size:28px; letter-spacing:.01em; font-family:"Times New Roman",serif; font-weight:bold;
+  text-shadow:2px 2px 0 var(--hotpink), -1px -1px 0 var(--cyan);
+}
+.banner .tag{font-size:11px; color:var(--red); font-weight:bold}
+.banner .sub{font-size:13px; margin-top:6px}
+.banner .status{
+  display:inline-block; margin-top:8px; font-size:12px; font-weight:bold;
+  color:#000; background:var(--lime); padding:3px 10px; border:2px solid #000;
+}
+.star-divider{text-align:center; color:var(--hotpink); font-size:16px; letter-spacing:8px; margin:4px 0}
+
+.hit-counter{
+  display:inline-flex; align-items:center; gap:6px; background:#000; border:2px inset var(--panel);
+  padding:4px 8px; font-family:"Courier New",monospace; font-size:13px; color:var(--lime); margin-top:8px;
+}
+.hit-counter .digits{background:#000; padding:2px 4px; letter-spacing:2px; font-weight:bold}
+
+/* badges -> webring-button style, NO consistent border treatment on purpose */
+.badge-row{display:flex; flex-wrap:wrap; gap:12px; margin-bottom:22px; justify-content:center}
+.badge{
+  display:flex; align-items:center; gap:8px;
+  background:var(--panel2); padding:8px 12px; flex:0 1 170px; min-width:0;
+  cursor:pointer; transition:transform .1s ease;
+}
+.badge:nth-child(1){border:4px ridge var(--lime)}
+.badge:nth-child(2){border:3px dotted var(--red)}
+.badge:nth-child(3){border:5px double var(--cyan); border-radius:0}
+.badge:hover{transform:scale(1.05) rotate(-1deg)}
+.badge:focus-visible{outline:3px dashed var(--hotpink)}
+.badge .glyph{font-size:22px; line-height:1; flex-shrink:0}
+.badge .info{min-width:0}
+.badge .id{font-size:12px; font-weight:bold; color:var(--red); overflow-wrap:anywhere}
+.badge .meta{font-size:11px; color:var(--dark-text); margin-top:2px}
+
+/* modal */
+.modal-overlay{
+  position:fixed; inset:0; background:rgba(0,0,128,0.6); z-index:50;
+  display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.modal-overlay[hidden]{display:none}
+.modal{
+  border:8px ridge var(--hotpink); background:#ffffff; max-width:420px; width:100%;
+  padding:20px; position:relative; max-height:80vh; overflow-y:auto;
+}
+.modal h2{margin:0 0 4px; font-family:"Times New Roman",serif; font-size:17px; color:var(--red)}
+.modal .modal-sub{font-size:12px; margin-bottom:14px; color:#333}
+.modal .close-btn{
+  position:absolute; top:10px; right:10px; background:var(--red); border:3px outset var(--panel);
+  color:#fff; font-weight:bold; font-size:11px; padding:4px 8px; cursor:pointer;
+}
+.modal .close-btn:hover{background:#cc0000}
+.tier-list{display:flex; flex-direction:column; gap:8px; margin-top:4px}
+.tier-row{
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  border:2px solid #888; padding:7px 10px; font-size:12px; background:#eee;
+}
+.tier-row.current{border:3px solid var(--lime); background:#dfffdf}
+.tier-row .tier-name{color:#000}
+.tier-row.current .tier-name{color:#006600; font-weight:bold}
+.tier-row .tier-range{color:#555; font-variant-numeric:tabular-nums; font-size:11px}
+.tier-row .tier-mark{font-size:10px; color:var(--red); margin-left:6px; font-weight:bold}
+
+/* language pie chart modal body */
+.pie-wrap{display:flex; flex-direction:column; align-items:center; gap:16px}
+.pie-svg{width:180px; height:180px}
+.pie-legend{display:flex; flex-direction:column; gap:7px; width:100%}
+.pie-legend .entry{display:flex; align-items:baseline; gap:8px; font-size:12px; min-width:0; font-weight:bold}
+.pie-legend .swatch{width:12px; height:12px; flex-shrink:0; border:2px solid #000; margin-top:3px}
+.pie-legend .lname{color:#000; overflow-wrap:anywhere; flex:1}
+.pie-legend .lname .lnet{display:block; font-size:10px; color:#333; font-weight:normal; margin-top:1px}
+.pie-legend .lpct{color:#555; font-variant-numeric:tabular-nums; flex-shrink:0}
+
+/* tabs -> chunky beveled buttons */
+.tabbar{display:flex; gap:6px; margin-bottom:20px; flex-wrap:wrap}
+.tab-btn{
+  flex:1; background:var(--panel); border:3px outset var(--panel); cursor:pointer;
+  font-family:"Comic Sans MS",cursive; font-weight:bold; font-size:12px; color:#000;
+  padding:10px 6px; min-width:90px;
+}
+.tab-btn:hover{background:#d8d8d8}
+.tab-btn:active{border:3px inset var(--panel)}
+.tab-btn.active{background:var(--yellow); border:3px inset var(--panel); color:#800}
+.tab-btn:focus-visible{outline:3px dashed var(--hotpink)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+.section-head{
+  display:flex; align-items:center; gap:8px;
+  margin:26px 0 12px; font-family:"Times New Roman",serif; font-weight:bold; font-size:17px; color:var(--hotpink);
+}
+.section-head:first-child{margin-top:0}
+.section-head::before{content:"\2605"; color:var(--yellow)}
+.section-head::after{content:"\2605"; color:var(--yellow)}
+.section-head .rule{display:none}
+
+/* bento grid — NO consistent border style on purpose, different per tile */
+.bento{
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0,1fr));
+  grid-auto-rows:minmax(64px, auto);
+  grid-auto-flow:dense;
+  gap:10px;
+}
+@media (max-width:480px){
+  .bento{grid-template-columns:repeat(2, minmax(0,1fr))}
+  .bento .c3{grid-column:1 / -1}
+  .bento .c2{grid-column:1 / -1}
+}
+.bento .c1{grid-column:span 1}
+.bento .c2{grid-column:span 2}
+.bento .c3{grid-column:span 3}
+.bento .r2{grid-row:span 2}
+
+.tile{
+  background:var(--panel2);
+  padding:14px; min-width:0; display:flex; flex-direction:column; justify-content:center;
+}
+.tile:nth-of-type(5n+1){border:4px ridge var(--cyan)}
+.tile:nth-of-type(5n+2){border:3px dotted var(--red)}
+.tile:nth-of-type(5n+3){border:5px double var(--hotpink)}
+.tile:nth-of-type(5n+4){border:3px groove var(--lime)}
+.tile:nth-of-type(5n+5){border:none; box-shadow:0 0 0 3px var(--orange)}
+.tile .num{
+  font-size:22px; font-weight:bold; color:var(--red);
+  font-variant-numeric:tabular-nums; line-height:1.1; font-family:"Courier New",monospace;
+}
+.tile .label{font-size:10px; letter-spacing:.02em; color:var(--dark-text); opacity:.9; margin-top:5px; font-weight:bold}
+.tile.amber .num{color:var(--orange)}
+.tile.hero{justify-content:flex-start; padding:18px}
+.tile.hero .num{font-size:36px}
+.tile.hero .label{font-size:11px; margin-top:8px}
+.tile.hero .sub{font-size:11px; color:var(--lime); margin-top:6px}
+.tile.stacked{justify-content:space-between}
+.tile.stacked .row{display:flex; justify-content:space-between; align-items:baseline}
+.tile.stacked .row .num{font-size:16px}
+.tile.stacked .row .label{margin:0; font-size:9px}
+.tile.two-col{flex-direction:row; align-items:center; justify-content:space-between; gap:12px}
+.tile.two-col .left .num{font-size:20px}
+.tile.two-col .left .label{font-size:10px; margin-top:4px}
+.tile.two-col .range{font-size:12px; color:var(--dark-text); text-align:right; line-height:1.4}
+
+/* combined lines tile with split bar */
+.lines-tile{display:flex; flex-direction:column; justify-content:center; gap:10px}
+.lines-tile .lines-row{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.lines-tile .add{color:var(--lime); font-size:20px; font-weight:bold; text-shadow:1px 1px 0 #003300}
+.lines-tile .rem{color:var(--red); font-size:20px; font-weight:bold; text-shadow:1px 1px 0 #330000}
+.split-bar{height:10px; display:flex; background:#999; overflow:hidden; border:2px inset var(--panel)}
+.split-bar .seg-add{background:repeating-linear-gradient(45deg, var(--lime) 0 4px, #00cc00 4px 8px)}
+.split-bar .seg-rem{background:repeating-linear-gradient(45deg, var(--red) 0 4px, #cc0000 4px 8px)}
+.lines-tile .net{font-size:11px; font-weight:bold; color:var(--dark-text)}
+
+/* language scan: split bar, loud legend */
+.lang-scan{background:var(--panel2); padding:16px; min-width:0; border:4px ridge var(--yellow)}
+.lang-split-bar{height:16px; display:flex; overflow:hidden; border:3px inset var(--panel)}
+.lang-split-bar .seg{height:100%; position:relative; transition:filter .15s ease; cursor:default}
+.lang-split-bar .seg:hover{filter:brightness(1.3)}
+.lang-legend{display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:14px}
+.lang-legend .entry{display:flex; align-items:center; gap:7px; font-size:12px; min-width:0; font-weight:bold}
+.lang-legend .swatch{width:12px; height:12px; flex-shrink:0; border:2px solid #000}
+.lang-legend .lname{color:var(--dark-text); overflow-wrap:anywhere}
+.lang-legend .lpct{color:var(--yellow); font-variant-numeric:tabular-nums; flex-shrink:0}
+
+.note{font-size:11px; color:var(--yellow); margin-top:14px; line-height:1.5; font-weight:bold}
+
+.bookends{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+@media (max-width:420px){.bookends{grid-template-columns:1fr}}
+.bookend{background:var(--panel2); padding:12px; min-width:0; border:4px dashed var(--hotpink)}
+.bookend .tag{font-size:10px; color:var(--red); font-weight:bold}
+.bookend .date{font-size:14px; color:var(--dark-text); margin-top:4px; font-weight:bold; font-family:"Courier New",monospace}
+
+.payload{
+  background:repeating-linear-gradient(45deg, var(--yellow) 0 10px, #fff200 10px 20px);
+  border:5px solid var(--red); padding:14px; margin-top:10px;
+}
+.payload .tag{font-size:11px; color:var(--red); font-weight:bold}
+.payload .big{font-size:20px; color:#800; font-weight:bold; margin-top:4px; font-family:"Courier New",monospace}
+
+/* heatmap -> "guestbook calendar", loud cells */
+.heat-scroll{overflow-x:auto; padding-bottom:6px; border:3px inset var(--panel); background:#fff}
+.heat{display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,12px); gap:2px; width:max-content; padding:4px}
+.heat .cell{width:12px; height:12px; background:#eee; cursor:pointer; border:1px solid #999}
+.heat .cell:hover, .heat .cell:focus-visible{outline:2px solid var(--hotpink)}
+.heat .cell[data-l="1"]{background:var(--cyan)}
+.heat .cell[data-l="2"]{background:var(--lime)}
+.heat .cell[data-l="3"]{background:var(--yellow)}
+.heat .cell[data-l="4"]{background:var(--hotpink)}
+.heat-legend{display:flex; align-items:center; gap:4px; font-size:11px; color:var(--dark-text); opacity:.9; margin-top:8px; font-weight:bold}
+.heat-legend .cell{width:10px;height:10px; border:1px solid #999}
+.heat-readout{
+  margin-top:10px; border:3px groove var(--cyan); background:#ffffe0;
+  padding:10px 12px; font-size:12px; color:#800; min-height:20px; font-weight:bold;
+}
+.heat-readout .hint{color:#555; font-size:11px; font-weight:normal}
+
+.ai-table{display:flex; flex-direction:column; gap:0}
+.ai-row{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 2px; font-size:12px; min-width:0;}
+.ai-row .name{color:var(--dark-text); font-weight:bold}
+.ai-row .right{display:flex; align-items:center; gap:10px; flex-shrink:0}
+.ai-row .count{color:var(--yellow); font-variant-numeric:tabular-nums; text-align:right}
+.ai-row .pct{color:var(--lime); font-variant-numeric:tabular-nums; font-size:11px; min-width:42px; text-align:right}
+
+.accordion{background:var(--panel2); border:4px ridge var(--orange)}
+.accordion summary{
+  padding:10px 12px; cursor:pointer; font-size:12px; font-weight:bold; color:var(--red);
+  list-style:none; display:flex; align-items:center; gap:8px;
+}
+.accordion summary::-webkit-details-marker{display:none}
+.accordion summary::before{content:"\1F4C1"; font-size:12px}
+.accordion .notes{font-size:11px; color:var(--text); line-height:1.6; padding:0 12px 12px}
+.accordion .notes div{margin-bottom:4px; font-weight:bold}
+.accordion .notes div::before{content:"\2756 "}
+
+.webring{
+  display:flex; justify-content:center; align-items:center; gap:10px; margin-top:20px;
+  background:#000; border:3px outset var(--panel); padding:10px; flex-wrap:wrap;
+}
+.webring a, .webring span{color:var(--lime); font-size:11px; font-weight:bold; text-decoration:underline}
+.webring .sep{color:var(--yellow); text-decoration:none}
+
+.footer{
+  margin-top:30px; font-size:13px; color:var(--yellow); text-align:center;
+  font-weight:bold; text-shadow:1px 1px 0 #000;
+}
+.footer .line{margin:6px 0}
+.footer .signature{font-family:"Times New Roman",serif; font-style:italic; color:#fff; font-size:15px}
+
+/* mouse trail sparkle cursor */
+.sparkle-trail{position:fixed; pointer-events:none; z-index:999; font-size:16px; user-select:none}
+
+@media (prefers-reduced-motion: reduce){
+  .marquee-track{animation:none}
+  .rainbow{animation:none}
+  .blink{animation:none}
+  .under-construction .sign, .under-construction .cone{animation:none}
+}
+</style>
+
+<div class="wrap">
+
+  <div class="marquee-wrap">
+    <div class="marquee-track" id="marquee-track">
+      <span>&#9733; WELCOME TO MY GITHUB WR4PPED PAGE &#9733;</span>
+      <span>BEST VIEWED IN NETSCAPE NAVIGATOR AT 800x600</span>
+      <span>PLEASE SIGN MY GUESTBOOK</span>
+      <span>&#9733; THANKS FOR VISITING &#9733;</span>
+    </div>
+  </div>
+
+  <div class="under-construction">
+    <span class="cone">🚧</span>
+    <span class="sign">UNDER CONSTRUCTION</span>
+    <span class="cone">🚧</span>
+    <span class="sign blink">ALWAYS BE IMPROVING!</span>
+    <span class="cone">🚧</span>
+  </div>
+
+  <table class="banner-table" role="presentation"><tr><td>
+    <div class="tag blink">***** GITHUB WR4PPED *****</div>
+    <h1 class="rainbow">☆ MY AWESOME YEAR ☆</h1>
+    <div class="star-divider">&#10022;&#10022;&#10022;&#10022;&#10022;&#10022;&#10022;</div>
+    <div class="sub" id="banner-sub"></div>
+    <div class="status">STATUS: 100% L33T</div>
+    <br>
+    <div class="hit-counter">YOU ARE VISITOR #<span class="digits" id="hit-counter-digits">000000</span></div>
+  </td></tr></table>
+
+  <div class="badge-row" id="badges"></div>
+
+  <div class="tabbar" role="tablist">
+    <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">OVERVIEW</button>
+    <button class="tab-btn" data-tab="activity" role="tab" aria-selected="false">CONTRIBUTIONS</button>
+    <button class="tab-btn" data-tab="code" role="tab" aria-selected="false">CODE</button>
+  </div>
+
+  <div class="tab-panel active" data-panel="overview">
+    <div class="section-head"><span>HEADLINE NUMBERS</span></div>
+    <div class="bento" id="overview-bento"></div>
+
+    <div class="section-head"><span>SIGNAL BOOKENDS</span></div>
+    <div class="bookends" id="bookends"></div>
+    <div class="payload" id="payload"></div>
+  </div>
+
+  <div class="tab-panel" data-panel="activity">
+    <div class="section-head"><span>CONTRIBUTION LOG</span></div>
+    <div class="bento" id="activity-bento"></div>
+
+    <div class="section-head"><span>WEEKLY RHYTHM</span></div>
+    <div class="lang-scan">
+      <div class="lang-split-bar" id="weekday-split-bar"></div>
+      <div class="lang-legend" id="weekday-legend"></div>
+    </div>
+
+    <div class="section-head"><span>GUESTBOOK CALENDAR</span></div>
+    <div class="heat-scroll">
+      <div class="heat" id="heat"></div>
+    </div>
+    <div class="heat-legend">LOW <span class="cell" style="background:#eee"></span><span class="cell" style="background:var(--cyan)"></span><span class="cell" style="background:var(--lime)"></span><span class="cell" style="background:var(--yellow)"></span><span class="cell" style="background:var(--hotpink)"></span> HIGH</div>
+    <div class="heat-readout" id="heat-readout"><span class="hint">&gt;&gt; click a square to sign that day's guestbook entry &lt;&lt;</span></div>
+  </div>
+
+  <div class="tab-panel" data-panel="code">
+    <div class="section-head"><span>CODE SHAPE</span></div>
+    <div class="bento" id="code-bento"></div>
+
+    <div class="section-head"><span>AI CO-AUTHORSHIP</span></div>
+    <div class="ai-table" id="ai-table"></div>
+  </div>
+
+  <details class="accordion" style="margin-top:28px">
+    <summary>README.TXT (METHODOLOGY)</summary>
+    <div class="notes" id="notes"></div>
+  </details>
+
+  <div class="webring">
+    <span>← PREV SITE</span><span class="sep">|</span>
+    <span>GITHUB WR4PPED WEBRING</span><span class="sep">|</span>
+    <span>NEXT SITE →</span>
+  </div>
+
+  <div class="footer">
+    <div class="line blink">★ THANKS FOR STOPPING BY ★</div>
+    <div class="line signature">~ made with a 56k modem and a dream ~</div>
+    <div class="line" id="footer-session"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="close-btn" id="modal-close" aria-label="Close">X CLOSE X</button>
+    <h2 id="modal-title"></h2>
+    <div class="modal-sub" id="modal-sub"></div>
+    <div class="tier-list" id="modal-tiers"></div>
+  </div>
+</div>
+
+<script type="application/json" id="wrapped-data">__DATA__</script>
+<script>
+(function(){
+  try{
+    var data = JSON.parse(document.getElementById('wrapped-data').textContent);
+
+    if (!data.totals || !data.totals.contributions) {
+      document.querySelector('.wrap').innerHTML =
+        '<table class="banner-table" role="presentation"><tr><td>' +
+        '<div class="tag blink">***** GITHUB WR4PPED *****</div>' +
+        '<h1 class="rainbow">☆ NOTHING HERE YET ☆</h1>' +
+        '<div class="sub">' + (data.login || '?') + ' &middot; ' + (data.year || '?') + '</div>' +
+        '</td></tr></table>' +
+        '<div class="note" style="text-align:center">NO CONTRIBUTIONS DETECTED THIS YEAR. COME BACK SOON!</div>';
+      return;
+    }
+
+    function fmt(n){ return (n ?? 0).toLocaleString(); }
+    function pct(n){ return Math.round(n * 1000) / 10 + '%'; }
+    function el(html){ var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+
+    document.getElementById('banner-sub').textContent = data.login + ' • ' + data.year + ' IN REVIEW';
+    document.getElementById('footer-session').innerHTML = 'Last updated ' + data.generatedAt.slice(0,10) + ' via <a href="https://github.com/ajaynes-godaddy/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a> (please bookmark this page)';
+
+    // deterministic "hit counter" so it doesn't look fake-random every reload, but still feels arbitrary/dated
+    var hitSeed = (data.totals.contributions * 37 + data.totals.commits * 101 + (data.year||0)) % 900000 + 100000;
+    document.getElementById('hit-counter-digits').textContent = String(hitSeed).padStart(6, '0');
+
+    // ---- badges ----
+    var badgeGlyphs = { 'NIGHT OWL': '🦉', 'EARLY BIRD': '🐦', 'DAY BEE': '🐝' };
+    var wlbGlyphs = { 'WLB WARRIOR': '🛡️', 'WEEKEND OPSEC': '🥶', 'SIDE QUEST GRINDER': '⚙️', 'GLUTTON FOR PUNISHMENT': '😈' };
+    var polyGlyphs = { 'SPECIALIST': '🎯', 'GENERALIST': '🧰', 'POLYGLOT': '🌐' };
+    var badges = document.getElementById('badges');
+
+    var wlbTiers = [
+      { name: 'WLB WARRIOR', range: '0 – 5%', glyph: wlbGlyphs['WLB WARRIOR'] },
+      { name: 'WEEKEND OPSEC', range: '5 – 10%', glyph: wlbGlyphs['WEEKEND OPSEC'] },
+      { name: 'SIDE QUEST GRINDER', range: '10 – 20%', glyph: wlbGlyphs['SIDE QUEST GRINDER'] },
+      { name: 'GLUTTON FOR PUNISHMENT', range: '20%+', glyph: wlbGlyphs['GLUTTON FOR PUNISHMENT'] }
+    ];
+    var scheduleTiers = [
+      { name: 'NIGHT OWL', range: '22:00 – 04:00 local', glyph: badgeGlyphs['NIGHT OWL'] },
+      { name: 'EARLY BIRD', range: '05:00 – 09:00 local', glyph: badgeGlyphs['EARLY BIRD'] },
+      { name: 'DAY BEE', range: 'everything else', glyph: badgeGlyphs['DAY BEE'] }
+    ];
+
+    function addBadge(glyph, id, meta, onClick){
+      var b = el('<div class="badge" tabindex="0" role="button"><span class="glyph">'+glyph+'</span><span class="info"><div class="id">'+id+'</div><div class="meta">'+meta+'</div></span></div>');
+      if (onClick) {
+        b.addEventListener('click', onClick);
+        b.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } });
+      }
+      badges.appendChild(b);
+    }
+
+    addBadge(
+      wlbGlyphs[data.badges.workLifeBalance.id] || '🏷️',
+      data.badges.workLifeBalance.id,
+      pct(data.badges.workLifeBalance.weekendRatio) + ' weekend — tap me',
+      function(){ openModal('WORK-LIFE BALANCE', pct(data.badges.workLifeBalance.weekendRatio) + ' of contributions landed on a weekend', wlbTiers, data.badges.workLifeBalance.id); }
+    );
+    addBadge(
+      badgeGlyphs[data.badges.schedule.id] || '🏷️',
+      data.badges.schedule.id,
+      pct(data.badges.schedule.share) + ' ' + data.badges.schedule.bucket.toLowerCase() + ' — tap me',
+      function(){ openModal('SCHEDULE', pct(data.badges.schedule.share) + ' of commits fell in the ' + data.badges.schedule.bucket.toLowerCase() + ' window (by each commit’s own local time)', scheduleTiers, data.badges.schedule.id); }
+    );
+    var langColors = ['#ff00ff', '#00ffff', '#ffff00', '#00ff00', '#ff8000', '#ff0000'];
+    var langs = data.languages || data.topLanguages || [];
+    var langTotal = langs.reduce(function(sum, l){ return sum + l.weight; }, 0) || 1;
+
+    addBadge(
+      polyGlyphs[data.badges.polyglot.id] || '🏷️',
+      data.badges.polyglot.id,
+      data.badges.polyglot.languageCount + ' languages — tap me',
+      function(){ openPieModal(); }
+    );
+
+    // ---- badge threshold modal ----
+    var overlay = document.getElementById('modal-overlay');
+    var modalTitle = document.getElementById('modal-title');
+    var modalSub = document.getElementById('modal-sub');
+    var modalTiers = document.getElementById('modal-tiers');
+
+    var linesByLang = {};
+    (data.languagesByLines || []).forEach(function(l){ linesByLang[l.name] = l; });
+
+    function openPieModal(){
+      modalTitle.textContent = 'LANGUAGE BREAKDOWN';
+      modalSub.textContent = data.badges.polyglot.languageCount + ' languages, by commit share';
+      modalTiers.innerHTML = '';
+      var wrap = el('<div class="pie-wrap"></div>');
+      var svgParts = [];
+      var cx = 90, cy = 90, r = 80, startAngle = -90;
+      langs.forEach(function(l, i){
+        var share = l.weight / langTotal;
+        var sweep = share * 360;
+        var endAngle = startAngle + sweep;
+        var largeArc = sweep > 180 ? 1 : 0;
+        var x1 = cx + r * Math.cos(startAngle * Math.PI / 180);
+        var y1 = cy + r * Math.sin(startAngle * Math.PI / 180);
+        var x2 = cx + r * Math.cos(endAngle * Math.PI / 180);
+        var y2 = cy + r * Math.sin(endAngle * Math.PI / 180);
+        var color = langColors[i % langColors.length];
+        if (sweep >= 359.999) {
+          svgParts.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+color+'"></circle>');
+        } else {
+          svgParts.push('<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+largeArc+' 1 '+x2+','+y2+' Z" fill="'+color+'"><title>'+l.name+': '+pct(share)+'</title></path>');
+        }
+        startAngle = endAngle;
+      });
+      var svg = el('<svg class="pie-svg" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">'+svgParts.join('')+'</svg>');
+      wrap.appendChild(svg);
+      var legend = el('<div class="pie-legend"></div>');
+      langs.forEach(function(l, i){
+        var share = l.weight / langTotal;
+        var color = langColors[i % langColors.length];
+        var lineInfo = linesByLang[l.name];
+        var netHtml = lineInfo ? '<span class="lnet">'+(lineInfo.netLines>=0?'+':'')+fmt(lineInfo.netLines)+' net lines</span>' : '';
+        legend.appendChild(el(
+          '<div class="entry"><span class="swatch" style="background:'+color+'; color:'+color+'"></span>' +
+          '<span class="lname">'+l.name+netHtml+'</span><span class="lpct">'+pct(share)+'</span></div>'
+        ));
+      });
+      wrap.appendChild(legend);
+      modalTiers.appendChild(wrap);
+      overlay.hidden = false;
+    }
+
+    function openModal(title, sub, tiers, currentId){
+      modalTitle.textContent = title;
+      modalSub.textContent = sub;
+      modalTiers.innerHTML = '';
+      tiers.forEach(function(t){
+        var isCurrent = t.name === currentId;
+        modalTiers.appendChild(el(
+          '<div class="tier-row'+(isCurrent?' current':'')+'"><span class="tier-name">'+t.glyph+' '+t.name+'</span><span class="tier-range">'+t.range+(isCurrent?'<span class="tier-mark">&lt;--- U R HERE</span>':'')+'</span></div>'
+        ));
+      });
+      overlay.hidden = false;
+    }
+    function closeModal(){ overlay.hidden = true; }
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    overlay.addEventListener('click', function(e){ if (e.target === overlay) closeModal(); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !overlay.hidden) closeModal(); });
+
+    // ---- tabs ----
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    var panels = document.querySelectorAll('.tab-panel');
+    function activateTab(name){
+      tabBtns.forEach(function(b){
+        var on = b.getAttribute('data-tab') === name;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      panels.forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-panel') === name); });
+      try{ sessionStorage.setItem('wr4pped-tab', name); }catch(e){}
+    }
+    tabBtns.forEach(function(b){
+      b.addEventListener('click', function(){ activateTab(b.getAttribute('data-tab')); });
+    });
+    var savedTab = null;
+    try{ savedTab = sessionStorage.getItem('wr4pped-tab'); }catch(e){}
+    if (savedTab) activateTab(savedTab);
+
+    // ---- OVERVIEW tab ----
+    var bookends = document.getElementById('bookends');
+    function bookend(tag, dateStr){
+      var d = new Date(dateStr);
+      var dateFmt = d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+      bookends.appendChild(el('<div class="bookend"><div class="tag">'+tag+'</div><div class="date">'+dateFmt+'</div></div>'));
+    }
+    bookend('FIRST ENTRY // ' + data.year, data.firstCommit.date);
+    bookend('LATEST ENTRY // ' + data.year, data.lastCommit.date);
+
+    document.getElementById('payload').innerHTML =
+      '<div class="tag blink">!!! BIGGEST UPDATE EVER !!!</div>' +
+      '<div class="big">+'+fmt(data.biggestCommit.additions)+' / -'+fmt(data.biggestCommit.deletions)+' lines</div>';
+
+    var ob = document.getElementById('overview-bento');
+    ob.appendChild(el('<div class="tile hero c2 r2"><div class="num">'+fmt(data.totals.contributions)+'</div><div class="label">TOTAL CONTRIBUTIONS</div><div class="sub">across '+fmt(data.totals.distinctRepos)+' repositories</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.commits)+'</div><div class="label">COMMITS</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.pullRequestsOpened)+'</div><div class="label">PULL REQUESTS</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.reposForked)+'</div><div class="label">REPOS FORKED</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.comments)+'</div><div class="label">COMMENTS LEFT</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.reviewsGiven)+'</div><div class="label">REVIEWS GIVEN</div></div>'));
+
+    // ---- CONTRIBUTIONS tab ----
+    var ab = document.getElementById('activity-bento');
+    if (!data.isWorkProfile) {
+      ab.appendChild(el('<div class="tile hero amber c2"><div class="num">'+fmt(data.streaks.longest.days)+' DAYS</div><div class="label">LONGEST STREAK</div><div class="sub">'+data.streaks.longest.startDate+' → '+data.streaks.longest.endDate+'</div></div>'));
+      ab.appendChild(el('<div class="tile c1 r2 stacked"><div class="row" style="display:block"><div class="num">'+fmt(data.streaks.streakAtYearEnd)+'</div><div class="label">STREAK AT YEAR’S END</div></div><div class="row" style="display:block; margin-top:10px"><div class="num">'+fmt(data.streaks.longestGap.days)+'</div><div class="label">LONGEST GAP (DAYS)</div></div></div>'));
+    }
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeDays)+'</div><div class="label">ACTIVE DAYS</div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeWeeks)+'</div><div class="label">ACTIVE WEEKS</div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.distinctOrgs)+'</div><div class="label">ORGANIZATIONS</div></div>'));
+    ab.appendChild(el('<div class="tile stacked c2"><div class="row"><span class="num">'+data.averages.contributionsPerWeekActive+'</span><span class="label">AVG CONTRIBUTIONS / ACTIVE WEEK</span></div><div class="row" style="margin-top:6px"><span class="num">'+data.averages.contributionsPerWeekAll+'</span><span class="label">AVG CONTRIBUTIONS / CALENDAR WEEK</span></div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.busiest.day.count)+'</div><div class="label">PEAK DAY — '+data.busiest.day.date+'</div></div>'));
+
+    var monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    var peakMonthDate = new Date(data.busiest.month.name + '-01T00:00:00');
+    var peakMonthLabel = monthNames[peakMonthDate.getMonth()];
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+peakMonthLabel+'</div><div class="label">PEAK MONTH ('+fmt(data.busiest.month.count)+')</div></div>'));
+
+    var wkStart = new Date(data.busiest.week.startDate + 'T00:00:00');
+    var wkEnd = new Date(wkStart.getTime() + 6*24*60*60*1000);
+    var wkStartMonth = monthNames[wkStart.getMonth()].slice(0,3);
+    var wkEndMonth = monthNames[wkEnd.getMonth()].slice(0,3);
+    var wkRange = (wkStart.getMonth() === wkEnd.getMonth())
+      ? wkStartMonth+' '+wkStart.getDate()+'–'+wkEnd.getDate()+', '+wkEnd.getFullYear()
+      : wkStartMonth+' '+wkStart.getDate()+' – '+wkEndMonth+' '+wkEnd.getDate()+', '+wkEnd.getFullYear();
+    ab.appendChild(el(
+      '<div class="tile two-col c2"><div class="left"><div class="num">'+fmt(data.busiest.week.count)+'</div><div class="label">PEAK WEEK CONTRIBUTIONS</div></div><div class="range">'+wkRange+'</div></div>'
+    ));
+
+    var weekdayColors = ['#ff00ff', '#00ffff', '#ffff00', '#00ff00', '#ff8000', '#ff0000', '#8000ff'];
+    var wdBar = document.getElementById('weekday-split-bar');
+    var wdLegend = document.getElementById('weekday-legend');
+    (data.weekdayDistribution || []).forEach(function(d, i){
+      var color = weekdayColors[i % weekdayColors.length];
+      wdBar.appendChild(el('<div class="seg" style="width:'+(d.share*100)+'%; background:'+color+'; color:'+color+'" title="'+d.name+': '+pct(d.share)+'"></div>'));
+      wdLegend.appendChild(el(
+        '<div class="entry"><span class="swatch" style="background:'+color+'; color:'+color+'"></span>' +
+        '<span class="lname">'+d.name+'</span><span class="lpct">'+pct(d.share)+'</span></div>'
+      ));
+    });
+
+    // heatmap -> "guestbook calendar"
+    var heat = document.getElementById('heat');
+    var readout = document.getElementById('heat-readout');
+    var max = 0;
+    data.calendar.forEach(function(d){ if (d.count > max) max = d.count; });
+    data.calendar.forEach(function(d){
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.tabIndex = 0;
+      var level = 0;
+      if (d.count > 0 && max > 0) {
+        var ratio = d.count / max;
+        level = ratio > 0.6 ? 4 : ratio > 0.35 ? 3 : ratio > 0.12 ? 2 : 1;
+      }
+      cell.setAttribute('data-l', level);
+      cell.setAttribute('aria-label', d.date + ': ' + d.count + ' contributions');
+      function show(){
+        var dt = new Date(d.date + 'T00:00:00');
+        var dayName = dt.toLocaleDateString('en-US', { weekday:'long' });
+        readout.innerHTML = '&gt;&gt; ' + d.date + ' (' + dayName + ') — <strong>' + d.count + '</strong> contribution' + (d.count === 1 ? '' : 's') + ' &lt;&lt;';
+      }
+      cell.addEventListener('mouseenter', show);
+      cell.addEventListener('focus', show);
+      cell.addEventListener('click', show);
+      heat.appendChild(cell);
+    });
+
+    // ---- CODE tab ----
+    var cb = document.getElementById('code-bento');
+    var addPct = Math.round((data.totals.linesAdded / (data.totals.linesAdded + data.totals.linesRemoved)) * 100);
+    cb.appendChild(el(
+      '<div class="tile c3"><div class="lines-tile">' +
+        '<div class="lines-row"><span class="add">+'+fmt(data.totals.linesAdded)+'</span><span class="rem">-'+fmt(data.totals.linesRemoved)+'</span></div>' +
+        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(100-addPct)+'%"></div></div>' +
+        '<div class="net">NET '+(data.totals.netLines>=0?'+':'')+fmt(data.totals.netLines)+' LINES · DELETION RATIO '+pct(data.averages.deletionRatio)+'</div>' +
+      '</div></div>'
+    ));
+    cb.appendChild(el('<div class="tile hero amber c1 r2"><div class="num">'+data.averages.avgCommitSize+'</div><div class="label">AVG COMMIT SIZE (LINES)</div></div>'));
+    cb.appendChild(el('<div class="tile c1"><div class="num">'+data.averages.codeVelocity+'</div><div class="label">LINES / ACTIVE DAY</div></div>'));
+    cb.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.mergeCommits)+'</span><span class="label">MERGE COMMITS</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.directCommits)+'</span><span class="label">DIRECT COMMITS</span></div></div>'));
+    if (data.topLanguageByLines) {
+      cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">TOP LANGUAGE (BY LINES)</div></div>'));
+    }
+
+
+    var aiTable = document.getElementById('ai-table');
+    var aiRows = [
+      ['Individual', data.aiCoAuthorship.individual],
+      ['Claude', data.aiCoAuthorship.claude],
+      ['Cursor', data.aiCoAuthorship.cursor],
+      ['Codex', data.aiCoAuthorship.codex]
+    ];
+    aiRows.forEach(function(row){
+      var share = data.totals.commits ? row[1] / data.totals.commits : 0;
+      aiTable.appendChild(el(
+        '<div class="ai-row"><span class="name">'+row[0]+'</span>' +
+        '<span class="right"><span class="count">'+fmt(row[1])+'</span><span class="pct">'+pct(share)+'</span></span></div>'
+      ));
+    });
+
+    var notes = document.getElementById('notes');
+    (data.methodologyNotes || []).forEach(function(n){
+      var d = document.createElement('div');
+      d.textContent = n;
+      notes.appendChild(d);
+    });
+
+    // ---- mouse trail sparkle cursor (desktop only — pointerType check avoids spamming touch scrolls) ----
+    try{
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion) {
+        var sparkles = ['✨','⭐','🌈','💖'];
+        var lastSparkle = 0;
+        document.addEventListener('pointermove', function(e){
+          if (e.pointerType === 'touch') return;
+          var now = Date.now();
+          if (now - lastSparkle < 70) return;
+          lastSparkle = now;
+          var s = document.createElement('div');
+          s.className = 'sparkle-trail';
+          s.textContent = sparkles[Math.floor(Math.random()*sparkles.length)];
+          s.style.left = (e.clientX - 8) + 'px';
+          s.style.top = (e.clientY - 8) + 'px';
+          s.style.transition = 'transform 0.6s ease-out, opacity 0.6s ease-out';
+          document.body.appendChild(s);
+          requestAnimationFrame(function(){
+            s.style.transform = 'translateY(-18px) scale(0.6)';
+            s.style.opacity = '0';
+          });
+          setTimeout(function(){ s.remove(); }, 650);
+        });
+      }
+    }catch(e){}
+
+  }catch(e){
+    document.body.innerHTML = '<pre style="color:#ff0000;background:#fff;padding:20px; white-space:pre-wrap; font-family:monospace">RENDER ERROR: ' + (e && e.message ? e.message : e) + '</pre>';
+  }
+})();
+</script>

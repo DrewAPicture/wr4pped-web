@@ -10,6 +10,12 @@ permissions:
 
 jobs:
   finalize:
+    # pull_request has no trigger-level filter for the PR's head branch (only
+    # branches/branches-ignore, which filter the base branch) — GitHub's own
+    # docs recommend this job-level check via github.head_ref instead. This
+    # means a run is scheduled for every PR merged into main, but the job
+    # itself (and everything it does — tagging, prod sync, release creation)
+    # correctly no-ops for anything that isn't a release/* branch.
     if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
     runs-on: ubuntu-latest
     steps:

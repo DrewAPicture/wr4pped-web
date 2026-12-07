@@ -37,12 +37,13 @@ Cuts a `release/x.x.y` branch and opens a PR into `prod` (not `main`). Merging t
    git push -u origin "release/<new-version>"
    ```
 
-6. **Generate release notes** comparing `prod` to this branch (not `main` to this branch — `prod` is the real baseline):
+6. **Generate release notes** comparing `prod` to this branch (not `main` to this branch — `prod` is the real baseline). Pass the version read in step 2 as `previous_tag_name` — without it, `generate-notes` has no baseline to diff against and falls back to listing every PR back to the start of the repo, not just what's new since the last release. Skip `previous_tag_name` only if step 2's version has no matching tag yet (i.e. this is the first release ever):
 
    ```bash
    gh api -X POST "repos/<owner>/<repo>/releases/generate-notes" \
      -f tag_name="<new-version>" \
      -f target_commitish="release/<new-version>" \
+     -f previous_tag_name="<prod's current version>" \
      --jq .body
    ```
 

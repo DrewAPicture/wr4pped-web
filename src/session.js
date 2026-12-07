@@ -31,4 +31,34 @@ function requireAuth(req, res, next) {
   }
 }
 
-module.exports = { COOKIE_NAME, issueSessionCookie, clearSessionCookie, requireAuth };
+// Same session concept as issueSessionCookie, but handed back as a bearer token in a JSON
+// body instead of set as a cookie — for non-browser callers (e.g. the publish skill's device
+// flow) that have nowhere to store a cookie.
+function issueSessionToken(user) {
+  return jwt.sign({ userId: user.id, login: user.login }, process.env.SESSION_SECRET, {
+    expiresIn: '30d',
+  });
+}
+
+function requireBearerAuth(req, res, next) {
+  const header = req.get('authorization') || '';
+  const [scheme, token] = header.split(' ');
+  if (scheme !== 'Bearer' || !token) {
+    return res.status(401).json({ error: { code: 'unauthorized', message: 'Missing or malformed Authorization header' } });
+  }
+  try {
+    req.user = jwt.verify(token, process.env.SESSION_SECRET);
+    next();
+  } catch {
+    return res.status(401).json({ error: { code: 'unauthorized', message: 'Access token invalid or expired' } });
+  }
+}
+
+module.exports = {
+  COOKIE_NAME,
+  issueSessionCookie,
+  clearSessionCookie,
+  requireAuth,
+  issueSessionToken,
+  requireBearerAuth,
+};

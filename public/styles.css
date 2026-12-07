@@ -107,3 +107,48 @@ header.top img {
   vertical-align: middle;
   margin-right: 8px;
 }
+
+pre.install {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  overflow-x: auto;
+  font-size: 0.9rem;
+  color: var(--fg);
+}
+
+.recent-heading {
+  margin-top: 40px;
+  font-size: 1.1rem;
+  color: #9bb89b;
+}
+
+.ticker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-decoration: none;
+  color: var(--fg);
+}
+
+.tile img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.tile-year {
+  color: #9bb89b;
+  font-size: 0.85rem;
+}

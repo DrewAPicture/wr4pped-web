@@ -39,6 +39,48 @@ async function initSchema() {
       UNIQUE KEY user_gist (user_id, gist_id)
     )
   `);
+
+  // Cross-kind routing/ticker metadata for the /<login>/<kindCode>/<year> publish flow
+  // (skill-driven, via POST /api/wraps). Kept separate from `wrapped_pages` (the older
+  // slug-based, dashboard-paste flow) so each kind can own its own payload table without
+  // this one ever needing to change.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS wrap_profiles (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      kind VARCHAR(32) NOT NULL,
+      login VARCHAR(255) NOT NULL,
+      year INT NOT NULL,
+      gist_id VARCHAR(64) NOT NULL,
+      theme VARCHAR(32) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY kind_login_year (kind, login, year)
+    )
+  `);
+
+  // 1:1 payload for wrap_profiles rows where kind = 'github'. A future kind gets its own
+  // sibling table (e.g. spotify_wrap_data) rather than a column added here.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS github_wrap_data (
+      wrap_profile_id INT PRIMARY KEY,
+      data JSON NOT NULL,
+      FOREIGN KEY (wrap_profile_id) REFERENCES wrap_profiles(id) ON DELETE CASCADE
+    )
+  `);
+
+  // Short-lived device codes for the CLI-facing device-code auth flow (POST /api/auth/device/*),
+  // parallel to the browser-redirect /auth/github flow used by the dashboard.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS device_codes (
+      device_code VARCHAR(64) PRIMARY KEY,
+      user_code VARCHAR(16) NOT NULL UNIQUE,
+      status ENUM('pending', 'approved', 'denied', 'expired') NOT NULL DEFAULT 'pending',
+      user_id INT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
 }
 
 module.exports = { pool, initSchema };

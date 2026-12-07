@@ -2,7 +2,9 @@
 
 Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards.
 
-Flow:
+There are two ways to publish:
+
+**Manual, from a browser:**
 
 1. Generate a data blob with a [wr4pped](https://github.com/ajaynes-godaddy/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
 2. Paste that JSON into a **public** GitHub Gist.
@@ -10,7 +12,22 @@ Flow:
 4. Paste the gist URL/ID into the dashboard's publish form.
 5. Get back a public link (`/w/<slug>`) anyone can open — no login required.
 
-Only public gists are supported — the gist is fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard and unpublish), not what they can fetch. No GitHub access token is ever requested or stored.
+**From the `publish` skill, without leaving Claude Code:**
+
+1. The skill creates/updates a public gist for you and drives a device-code login (open `/device`, enter the code shown in your terminal) instead of the dashboard form.
+2. It calls `POST /api/wraps` directly with the resulting token.
+3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
+
+Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublish, and device-flow approval), not what they can fetch. No GitHub access token is ever requested or stored; device-flow sessions reuse the same JWT session mechanism as the cookie-based login, just delivered as a bearer token instead of a cookie.
+
+## API (skill-facing)
+
+- `POST /api/auth/device/start` — mint a device code: `{}` → `{device_code, user_code, verification_uri, expires_in, interval}`.
+- `POST /api/auth/device/poll` — body `{device_code}` → `{status: "pending"|"approved"|"denied"|"expired", access_token?, token_type?, login?}`.
+- `POST /api/wraps` — header `Authorization: Bearer <access_token>`, body `{gistId, login, year}` → `{url, importedAt, updated}`.
+- `GET /api/wraps/recent` — public, unauthenticated; powers the homepage ticker. `{wraps: [{login, year, url, importedAt}]}`.
+
+Errors use `{"error": {"code": "...", "message": "..."}}` with standard status codes (`401`, `404 gist_not_found`, `422 invalid_schema`, `429`).
 
 ## Environment variables
 
@@ -22,6 +39,7 @@ Only public gists are supported — the gist is fetched unauthenticated, so GitH
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
+| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the device flow and `/api/wraps*` endpoints |
 
 Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
 
@@ -66,9 +84,10 @@ Use a separate GitHub OAuth App (or the same one with an added callback URL) poi
 Each published page is tagged with a `kind` (the gist blob's `kind` field, defaulting to `"github"`). Templates live under `templates/<kind>/*.html`. To support a new skill's output:
 
 1. Add `templates/<newkind>/*.html` theme files (each with a `<script id="wrapped-data">__DATA__</script>` placeholder, matching the skill's existing Artifact-publishing template convention).
-2. Update `src/github.js`'s `validateWrappedBlob` to validate that kind's required fields.
+2. Update `src/github.js`'s `validateWrappedBlob` to validate that kind's required fields, and add an entry to `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
+3. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow.
 
-No other code changes are needed — theme selection and rendering are already kind-agnostic.
+The dashboard's older paste-a-gist flow (`/w/<slug>`) and the recent-wraps ticker are already kind-agnostic and need no changes.
 
 ## Deploying
 

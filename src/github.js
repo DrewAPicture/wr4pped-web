@@ -76,6 +76,16 @@ function validateWrappedBlob(blob) {
   return kind;
 }
 
+// Short path segment identifying a kind in the /<login>/<kindCode>/<year> route scheme.
+// A future kind adds its own entry here rather than reusing or renaming an existing one.
+const KIND_CODES = { github: 'gh' };
+
+function kindCodeFor(kind) {
+  const code = KIND_CODES[kind];
+  if (!code) throw new Error(`No route code configured for kind "${kind}"`);
+  return code;
+}
+
 module.exports = {
   buildAuthorizeUrl,
   exchangeCodeForToken,
@@ -84,4 +94,5 @@ module.exports = {
   fetchGist,
   extractJsonFile,
   validateWrappedBlob,
+  kindCodeFor,
 };

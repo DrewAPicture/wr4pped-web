@@ -15,8 +15,17 @@
   <div class="wrap">
     <h1 class="logo"><img src="/brand/wr4pped-lockup-animated.svg" alt="wr4pped" width="330" height="127" /></h1>
     <p class="tagline">Turn your yearly wr4pped data blob into a shareable, public dashboard.</p>
-    <p>Generate your data with a <a href="https://github.com/ajaynes-godaddy/wr4pped" style="color:var(--accent)">wr4pped Claude Code skill</a>, paste it into a GitHub Gist, then publish it here.</p>
+    <p>Generate your data with a <a href="https://github.com/ajaynes-godaddy/wr4pped" style="color:var(--accent)">wr4pped Claude Code skill</a>, then publish it here.</p>
+
+    <pre class="install"><code>/plugin marketplace add ajaynes-godaddy/wr4pped
+/plugin install wr4pped@wr4pped</code></pre>
+
     <a class="btn" href="/auth/github">Log in with GitHub</a>
+
+    <h2 class="recent-heading">Recently published</h2>
+    <div id="recent-ticker" class="ticker">Loading…</div>
   </div>
+
+  <script src="/recent.js"></script>
 </body>
 </html>

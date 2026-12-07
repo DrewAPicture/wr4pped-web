@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>wr4pped — dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <h1 style="margin:0;font-size:1.4rem;">wr4pped dashboard</h1>
+      <a class="btn" href="/auth/logout" style="padding:8px 14px;">Log out</a>
+    </header>
+
+    <div class="card">
+      <form id="publish-form">
+        <input type="text" id="gist-input" placeholder="Gist URL or ID" required />
+        <button type="submit" class="btn">Publish</button>
+      </form>
+      <div id="status"></div>
+    </div>
+
+    <h2>Your published pages</h2>
+    <div id="pages"></div>
+  </div>
+
+  <script src="/dashboard.js"></script>
+</body>
+</html>

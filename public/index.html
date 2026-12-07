@@ -9,14 +9,59 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
   <meta name="theme-color" content="#05070D" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
-  <div class="wrap">
-    <h1 class="logo"><img src="/brand/wr4pped-lockup-animated.svg" alt="wr4pped" width="330" height="127" /></h1>
-    <p class="tagline">Turn your yearly wr4pped data blob into a shareable, public dashboard.</p>
-    <p>Generate your data with a <a href="https://github.com/ajaynes-godaddy/wr4pped" style="color:var(--accent)">wr4pped Claude Code skill</a>, paste it into a GitHub Gist, then publish it here.</p>
-    <a class="btn" href="/auth/github">Log in with GitHub</a>
-  </div>
+<body class="home">
+  <main class="wrap">
+    <img class="mark" src="/brand/wr4pped-mark-loop.svg" alt="" width="220" height="220" />
+    <h1 class="wordmark">wr<span class="four">4</span>pped</h1>
+    <p class="tagline">The year-in-code report you didn&rsquo;t know you needed.</p>
+
+    <p class="intro">Your commits, PRs, streaks, and other stats all rolled into one shareable report with a random theme.</p>
+    <p class="intro">Install the <code>wr4pped:github</code> skill in your favorite agent to get started:</p>
+
+    <div class="tabs">
+      <input type="radio" name="agent" id="tab-claude" checked />
+      <label for="tab-claude">Claude</label>
+      <input type="radio" name="agent" id="tab-other" />
+      <label for="tab-other">Other Agents</label>
+
+      <div class="panel" id="panel-claude">
+        <pre><code>/plugin install wr4pped --marketplace ajaynes-godaddy/wr4pped</code><button type="button" class="copy">Copy</button></pre>
+        <p class="note">Complete installation, then run it:</p>
+        <pre><code>/wr4pped:github 2026</code><button type="button" class="copy">Copy</button></pre>
+      </div>
+
+      <div class="panel" id="panel-other">
+        <pre><code>npx skills add ajaynes-godaddy/wr4pped --skill github</code><button type="button" class="copy">Copy</button></pre>
+        <p class="note">Then run the <code>wr4pped:github</code> skill however your agent surfaces installed skills.</p>
+      </div>
+    </div>
+    <p class="contribute">
+      <a href="https://github.com/ajaynes-godaddy/wr4pped">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Contribute on GitHub
+      </a>
+    </p>
+  </main>
+
+  <script>
+    document.querySelectorAll('.copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.parentElement.querySelector('code');
+        var text = Array.from(code.childNodes)
+          .filter(function (n) { return !(n.classList && n.classList.contains('c')); })
+          .map(function (n) { return n.textContent; }).join('')
+          .split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = 'Copied';
+          setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+        });
+      });
+    });
+  </script>
 </body>
 </html>

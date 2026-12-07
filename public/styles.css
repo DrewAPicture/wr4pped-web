@@ -29,6 +29,9 @@ h1 {
   margin-bottom: 0.25em;
 }
 
+h1.logo { margin: 0 0 0.25em -16px; line-height: 0; }
+h1.logo img { max-width: 100%; height: auto; }
+
 p.tagline {
   color: #9bb89b;
   margin-top: 0;

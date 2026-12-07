@@ -4,7 +4,7 @@ Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards.
 
 Flow:
 
-1. Generate a data blob with a [wr4pped](https://github.com/ajaynes-godaddy/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
+1. Generate a data blob with a [wr4pped](https://github.com/DrewAPicture/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
 2. Paste that JSON into a **public** GitHub Gist.
 3. Log in to wr4pped.dev with GitHub.
 4. Paste the gist URL/ID into the dashboard's publish form.

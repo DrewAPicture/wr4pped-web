@@ -70,9 +70,10 @@ jobs:
       - name: Open release PR
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ steps.notes.outputs.intro }}
         run: |
           gh pr create \
             --base main \
             --head "release/${{ steps.bump.outputs.version }}" \
             --title "v${{ steps.bump.outputs.version }} Release" \
-            --body "${{ steps.notes.outputs.intro }}"
+            --body "$PR_BODY"

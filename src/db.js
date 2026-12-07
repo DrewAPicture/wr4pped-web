@@ -6,6 +6,11 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
+  // The platform's managed MySQL uses caching_sha2_password, which mysql2 refuses
+  // to complete over a plaintext connection. rejectUnauthorized: false still
+  // encrypts the connection; it just skips CA-chain validation, since we don't
+  // have the platform's CA bundle to validate against.
+  ssl: { rejectUnauthorized: false },
 });
 
 async function initSchema() {

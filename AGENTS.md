@@ -4,7 +4,7 @@ Agent-facing context for `wr4pped-web` — the app behind wr4pped.dev.
 
 ## What this is
 
-Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards. Users generate a JSON data blob with a [wr4pped](https://github.com/ajaynes-godaddy/wr4pped) Claude Code skill, paste it into a public GitHub Gist, log in to wr4pped.dev with GitHub, and publish it via the dashboard. Publishing produces a public `/w/<slug>` link rendered server-side by substituting the gist's JSON into a randomly-assigned theme template — no login needed to view it.
+Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards. Users generate a JSON data blob with a [wr4pped](https://github.com/DrewAPicture/wr4pped) Claude Code skill, paste it into a public GitHub Gist, log in to wr4pped.dev with GitHub, and publish it via the dashboard. Publishing produces a public `/w/<slug>` link rendered server-side by substituting the gist's JSON into a randomly-assigned theme template — no login needed to view it.
 
 See `README.md` for the full flow, environment variables, and local dev setup.
 

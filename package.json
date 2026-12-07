@@ -1,6 +1,6 @@
 {
   "name": "wr4pped",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Publish and host wr4pped-style yearly recap dashboards from GitHub gists.",
   "main": "server.js",
   "engines": {

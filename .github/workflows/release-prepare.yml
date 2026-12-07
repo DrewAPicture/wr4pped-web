@@ -53,6 +53,11 @@ jobs:
             -f tag_name="${{ steps.bump.outputs.version }}" \
             -f target_commitish=main \
             --jq .body)
+          # The generated link points at the tag being bumped to, which doesn't exist
+          # until this PR merges (it 404s until then). Point it at main instead, so it
+          # resolves immediately to the diff that's actually under review right now.
+          version="${{ steps.bump.outputs.version }}"
+          body=$(printf '%s' "$body" | sed "s#\.\.\.${version}\$#...main#; s#/${version}\$#/main#")
           delimiter="EOF_$(openssl rand -hex 8)"
           {
             echo "intro<<$delimiter"

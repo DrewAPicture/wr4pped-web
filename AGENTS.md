@@ -1,0 +1,26 @@
+# AGENTS.md
+
+Agent-facing context for `wr4pped-web` — the app behind wr4pped.dev.
+
+## What this is
+
+Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards. Users generate a JSON data blob with a [wr4pped](https://github.com/ajaynes-godaddy/wr4pped) Claude Code skill, paste it into a public GitHub Gist, log in to wr4pped.dev with GitHub, and publish it via the dashboard. Publishing produces a public `/w/<slug>` link rendered server-side by substituting the gist's JSON into a randomly-assigned theme template — no login needed to view it.
+
+See `README.md` for the full flow, environment variables, and local dev setup.
+
+## Stack
+
+Plain Express (no frontend framework), MySQL via `mysql2` (GoDaddy Node.js Hosting managed MySQL in production), GitHub OAuth for identity only (no scopes requested — gists are fetched unauthenticated, public-only by design).
+
+## Branches
+
+- `main` — default branch, protected: changes land via PR with review.
+- `prod` — protected against force-push/deletion; advances only via a release PR's merge. This is "what's actually released," and is read as the source of truth for the current version (not `main`'s `package.json`, which goes stale between releases).
+
+## Releasing
+
+Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to cut a release: it reads the current version from `prod`, bumps it, branches `release/x.x.y` off `main`'s latest, and opens the release PR against `prod`. Merging that PR triggers `.github/workflows/release-finalize.yml`, which tags the release and creates the GitHub release — do not merge a release PR yourself unless you mean to ship it.
+
+## Deploying
+
+Update the app in Node.js Hosting using Git sync or a zip upload in the hosting UI, per the `prod` branch's release state.

@@ -436,7 +436,7 @@ body{
     function el(html){ var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
 
     document.getElementById('banner-sub').textContent = data.login + ' • ' + data.year + ' IN REVIEW';
-    document.getElementById('footer-session').innerHTML = 'Last updated ' + data.generatedAt.slice(0,10) + ' via <a href="https://github.com/ajaynes-godaddy/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a> (please bookmark this page)';
+    document.getElementById('footer-session').innerHTML = 'Last updated ' + data.generatedAt.slice(0,10) + ' via <a href="https://github.com/DrewAPicture/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a> (please bookmark this page)';
 
     // deterministic "hit counter" so it doesn't look fake-random every reload, but still feels arbitrary/dated
     var hitSeed = (data.totals.contributions * 37 + data.totals.commits * 101 + (data.year||0)) % 900000 + 100000;

@@ -14,16 +14,18 @@ Only public gists are supported — the gist is fetched unauthenticated, so GitH
 
 ## Environment variables
 
-Set these in the Node.js Hosting UI (never commit a `.env` file):
+**On Node.js Hosting** (production and preview), set these yourself in the hosting UI (never commit a `.env` file):
 
 | Var | Purpose |
 |---|---|
 | `GITHUB_CLIENT_ID` | GitHub OAuth App client ID |
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
-| `SESSION_SECRET` | random string used to sign session JWTs |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | injected automatically by the platform's managed MySQL |
-| `PORT` | injected automatically by the platform |
+| `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
+
+Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
+
+**Locally**, none of this is automatic — see [Local development](#local-development) below for what you need to set yourself.
 
 ### GitHub OAuth App setup
 
@@ -36,11 +38,23 @@ No scopes are requested — login is for identity only (GitHub login/avatar), si
 
 ## Local development
 
-Requires a reachable MySQL instance (or use the GoDaddy Node.js Hosting preview environment, which provides one automatically).
+Requires a reachable MySQL instance — point `DB_*` at one you run yourself (e.g. `docker run -e MYSQL_ROOT_PASSWORD=devpass -e MYSQL_DATABASE=wr4pped -p 3306:3306 mysql:8`), since the platform's managed MySQL only exists once the app is running on Node.js Hosting.
+
+Set every one of these yourself before starting the app locally — nothing here is automatic outside the platform:
 
 ```bash
+export DB_HOST=127.0.0.1
+export DB_PORT=3306
+export DB_NAME=wr4pped
+export DB_USER=root
+export DB_PASSWORD=devpass
+export GITHUB_CLIENT_ID=...
+export GITHUB_CLIENT_SECRET=...
+export GITHUB_CALLBACK_URL=http://localhost:3000/auth/github/callback
+export SESSION_SECRET=$(openssl rand -hex 32)
+export PORT=3000
+
 npm install
-# set DB_*, GITHUB_*, SESSION_SECRET, PORT in your shell or a local .env loader
 npm run build
 npm run start
 ```

@@ -39,7 +39,6 @@ jobs:
         run: |
           gh release create "${{ steps.version.outputs.version }}" \
             --title "v${{ steps.version.outputs.version }}" \
-            --target "${{ steps.version.outputs.version }}" \
             --generate-notes
 
       - name: Delete release branch

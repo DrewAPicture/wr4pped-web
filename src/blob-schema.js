@@ -12,15 +12,25 @@
 //   A template that ever renders them with innerHTML must escape them first.
 // - strings that templates put inside quoted HTML attributes (weekday names)
 //   must also be free of quotes and "&".
-// Unknown fields are allowed because the skill's schema grows over time.
+// Unknown fields are allowed in v1 because the skill's schema grew over time.
+//
+// schemaVersion 2 blobs carry no free text at all: every value is a number, a
+// boolean, a timestamp, an index or an ID from a fixed list. Templates turn
+// them into labels with the hardcoded maps in scripts/wr4pped-normalize.js.
+// The only strings left are the login, the time zone, enum IDs and language
+// names, each checked against a strict format, and unknown v2 fields may not
+// contain strings at all.
 
 const MAX_STRING = 1000;
 const MAX_ARRAY = 1000;
 const MAX_DEPTH = 8;
 
-// Letters, digits and hyphens, plus "_" for Enterprise Managed User logins
-// (handle_shortcode).
-const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+// GitHub's username rules, including Enterprise Managed User logins
+// (handle_shortcode): https://github.com/GrantBirki/github-username-regex-js
+const LOGIN = require('github-username-regex-js');
+// GitHub Linguist language names, e.g. "C++", "C#", "Objective-C", "Ren'Py",
+// "Graphviz (DOT)". No "<", ">", '"' or "&".
+const LANGUAGE = /^[A-Za-z0-9][A-Za-z0-9 +#.*()'\/,_-]{0,49}$/;
 // Paths of strings that templates only ever render as text.
 const TEXT_ONLY = /^methodologyNotes\[\d+\]$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,7 +52,9 @@ const t = {
   int: (opts = {}) => ({ type: 'number', integer: true, ...opts }),
   bool: () => ({ type: 'boolean' }),
   object: (fields, opts = {}) => ({ type: 'object', fields, ...opts }),
-  array: (items) => ({ type: 'array', items }),
+  array: (items, opts = {}) => ({ type: 'array', items, ...opts }),
+  oneOf: (values) => ({ type: 'enum', values }),
+  timeZone: () => ({ type: 'timeZone' }),
 };
 
 // An object whose known keys must be numbers. Unknown keys only get the generic
@@ -106,6 +118,67 @@ const GITHUB_BLOB = t.object(
   { required: ['login', 'year', 'totals'] }
 );
 
+// schemaVersion 2. Instants are Unix seconds; calendar days are indexes into
+// the year (0 = Jan 1); timeZone is the IANA zone the instants are shown in.
+const ts = () => t.int({ min: 0 });
+const dayIndex = () => t.int({ min: 0, max: 365 });
+const span2 = () => t.object({ days: t.int({ min: 0, max: 366 }), start: dayIndex() }, { strict: true });
+const language = () => t.string({ pattern: LANGUAGE, label: 'a GitHub language name' });
+
+const GITHUB_BLOB_V2 = t.object(
+  {
+    schemaVersion: t.oneOf([2]),
+    kind: t.oneOf(['github']),
+    login: t.string({ pattern: LOGIN, label: 'a GitHub login' }),
+    year: t.int({ min: 2008, max: 2100 }),
+    generatedAt: ts(),
+    timeZone: t.timeZone(),
+    isWorkProfile: t.bool(),
+    totals: GITHUB_BLOB.fields.totals,
+    averages: GITHUB_BLOB.fields.averages,
+    aiCoAuthorship: GITHUB_BLOB.fields.aiCoAuthorship,
+    streaks: t.object({ longest: span2(), longestGap: span2(), streakAtYearEnd: t.int({ min: 0 }) }, { strict: true }),
+    busiest: t.object(
+      {
+        day: t.object({ day: dayIndex(), count: t.int() }, { strict: true }),
+        week: t.object({ start: dayIndex(), count: t.int() }, { strict: true }),
+        month: t.object({ month: t.int({ min: 1, max: 12 }), count: t.int() }, { strict: true }),
+      },
+      { strict: true }
+    ),
+    firstCommitAt: ts(),
+    lastCommitAt: ts(),
+    biggestCommit: GITHUB_BLOB.fields.biggestCommit,
+    badges: t.object(
+      {
+        workLifeBalance: t.object(
+          {
+            id: t.oneOf(['wlb-warrior', 'weekend-opsec', 'side-quest-grinder', 'glutton-for-punishment']),
+            weekendRatio: t.number(),
+          },
+          { strict: true }
+        ),
+        schedule: t.object({ id: t.oneOf(['night-owl', 'early-bird', 'day-bee']), share: t.number() }, { strict: true }),
+        polyglot: t.object(
+          { id: t.oneOf(['specialist', 'generalist', 'polyglot']), languageCount: t.int({ min: 0 }) },
+          { strict: true }
+        ),
+      },
+      { strict: true }
+    ),
+    calendar: t.array(t.int({ min: 0 }), { maxLength: 366 }),
+    weekdayCounts: t.array(t.int({ min: 0 }), { minLength: 7, maxLength: 7 }),
+    languages: t.array(t.object({ name: language(), weight: t.number() }, { strict: true })),
+    languagesByLines: t.array(
+      t.object(
+        { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
+        { strict: true }
+      )
+    ),
+  },
+  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone'], strict: true }
+);
+
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -130,6 +203,16 @@ function checkGeneric(value, path, depth) {
   }
 }
 
+const TIME_ZONES = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
+
+// In strict objects, fields the schema doesn't know may hold numbers and
+// booleans (and lists or objects of them) but never strings.
+function checkNoStrings(value, path) {
+  if (typeof value === 'string') fail(path, 'is not a known field, so it may not be text');
+  if (Array.isArray(value)) value.forEach((v, i) => checkNoStrings(v, `${path}[${i}]`));
+  else if (isPlainObject(value)) for (const [k, v] of Object.entries(value)) checkNoStrings(v, `${path}.${k}`);
+}
+
 // Rules for fields the schema knows. null is accepted for any known field the
 // schema doesn't require, so a skill can mark a stat as unavailable.
 function checkSpec(value, spec, path) {
@@ -149,8 +232,16 @@ function checkSpec(value, spec, path) {
     case 'boolean':
       if (typeof value !== 'boolean') fail(path, 'must be true or false');
       break;
+    case 'enum':
+      if (!spec.values.includes(value)) fail(path, `must be one of: ${spec.values.join(', ')}`);
+      break;
+    case 'timeZone':
+      if (typeof value !== 'string' || !TIME_ZONES.has(value)) fail(path, 'must be an IANA time zone like America/Denver');
+      break;
     case 'array':
       if (!Array.isArray(value)) fail(path, 'must be a list');
+      if (spec.minLength !== undefined && value.length < spec.minLength) fail(path, `must have at least ${spec.minLength} items`);
+      if (spec.maxLength !== undefined && value.length > spec.maxLength) fail(path, `must have at most ${spec.maxLength} items`);
       value.forEach((v, i) => checkSpec(v, spec.items, `${path}[${i}]`));
       break;
     case 'object':
@@ -163,21 +254,46 @@ function checkSpec(value, spec, path) {
           checkSpec(value[key], sub, path ? `${path}.${key}` : key);
         }
       }
+      if (spec.strict) {
+        for (const [key, v] of Object.entries(value)) {
+          if (!spec.fields || !Object.hasOwn(spec.fields, key)) checkNoStrings(v, path ? `${path}.${key}` : key);
+        }
+      }
       break;
     default:
       throw new Error(`Unknown schema type ${spec.type}`);
   }
 }
 
-const SCHEMAS = { github: GITHUB_BLOB };
+const SCHEMAS = { github: { 1: GITHUB_BLOB, 2: GITHUB_BLOB_V2 } };
 
 // Throws a BlobError describing the first problem found.
 function validateBlob(kind, blob) {
-  const schema = Object.hasOwn(SCHEMAS, kind) ? SCHEMAS[kind] : null;
-  if (!schema) throw new BlobError(`Unsupported wr4pped kind "${String(kind).slice(0, 40)}"`);
+  const versions = Object.hasOwn(SCHEMAS, kind) ? SCHEMAS[kind] : null;
+  if (!versions) throw new BlobError(`Unsupported wr4pped kind "${String(kind).slice(0, 40)}"`);
   if (!isPlainObject(blob)) throw new BlobError('Gist JSON must be an object');
+  const version = blob.schemaVersion === undefined ? 1 : blob.schemaVersion;
+  if (!Object.hasOwn(versions, version)) throw new BlobError(`Unsupported schemaVersion "${String(version).slice(0, 10)}"`);
   checkGeneric(blob, '', 0);
-  checkSpec(blob, schema, '');
+  checkSpec(blob, versions[version], '');
+  if (version === 2) checkV2Consistency(blob);
+}
+
+// Cross-field checks a per-field schema can't express.
+function checkV2Consistency(blob) {
+  const leap = (blob.year % 4 === 0 && blob.year % 100 !== 0) || blob.year % 400 === 0;
+  const days = leap ? 366 : 365;
+  if (Array.isArray(blob.calendar) && blob.calendar.length !== days) {
+    fail('calendar', `must have one count per day of ${blob.year} (${days})`);
+  }
+  for (const [path, idx] of [
+    ['streaks.longest.start', blob.streaks?.longest?.start],
+    ['streaks.longestGap.start', blob.streaks?.longestGap?.start],
+    ['busiest.day.day', blob.busiest?.day?.day],
+    ['busiest.week.start', blob.busiest?.week?.start],
+  ]) {
+    if (typeof idx === 'number' && idx >= days) fail(path, `must be a day of ${blob.year} (0-${days - 1})`);
+  }
 }
 
 module.exports = { BlobError, validateBlob };

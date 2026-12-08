@@ -61,6 +61,15 @@ npm run start
 
 Use a separate GitHub OAuth App (or the same one with an added callback URL) pointed at `http://localhost:3000/auth/github/callback` for local testing.
 
+## Data blob versions
+
+The `github` kind accepts two blob formats; `src/blob-schema.js` validates both.
+
+- **v2** (`"schemaVersion": 2`, what the skill writes): no free text. Instants are Unix seconds (`generatedAt`, `firstCommitAt`, `lastCommitAt`) shown in the blob's IANA `timeZone`; calendar days are indexes into the year (0 = Jan 1); `calendar` is one count per day and `weekdayCounts` seven counts from Sunday; badges are enum IDs (`night-owl`, `glutton-for-punishment`, ...). The only strings are the login, the time zone, badge IDs and language names, each checked against a strict format, and unknown fields may not hold text.
+- **v1** (no `schemaVersion`): the original shape with dates, labels and methodology notes as strings. Still accepted, with the string rules below, so existing gists and pages keep working.
+
+Templates read the v1 shape. Each one starts with `wr4ppedNormalize()`, which turns a v2 blob into that shape using hardcoded labels and methodology notes, so nothing from a v2 blob is written into a page as text. The canonical copy is `scripts/wr4pped-normalize.js`; after editing it, run `node scripts/sync-normalize.js` to update every template, and copy the templates to the wr4pped skill (`skills/github/references/templates/`) so both stay identical.
+
 ## Adding a new wr4pped skill's theme set
 
 Each published page is tagged with a `kind` (the gist blob's `kind` field, defaulting to `"github"`). Templates live under `templates/<kind>/*.html`. To support a new skill's output:

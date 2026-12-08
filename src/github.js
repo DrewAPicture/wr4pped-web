@@ -49,7 +49,7 @@ function extractGistId(input) {
 }
 
 // Bounds each unauthenticated GitHub API call so a slow or hung GitHub can't hold a request
-// (or, in POST /api/wraps, a DB connection) open indefinitely.
+// open indefinitely.
 const GITHUB_API_TIMEOUT_MS = 10000;
 
 async function fetchGist(gistId) {
@@ -63,17 +63,6 @@ async function fetchGist(gistId) {
     throw err;
   }
   if (!res.ok) throw new Error(`Failed to fetch gist (${res.status})`);
-  return res.json();
-}
-
-// Public profile lookup by login (unauthenticated). Returns null when no such user exists.
-async function fetchGithubUserByLogin(login) {
-  const res = await fetch(`${GITHUB_API_URL}/users/${encodeURIComponent(login)}`, {
-    headers: { Accept: 'application/vnd.github+json' },
-    signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Failed to look up GitHub user (${res.status})`);
   return res.json();
 }
 
@@ -105,6 +94,10 @@ function validateWrappedBlob(blob) {
   return kind;
 }
 
+// A GitHub login as it may appear in a /<login>/<kindCode>/<year> URL: letters, digits and
+// hyphens, plus "_" for Enterprise Managed User logins (same rule as the blob schema's).
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+
 // Short path segment identifying a kind in the /<login>/<kindCode>/<year> route scheme.
 // A future kind adds its own entry here rather than reusing or renaming an existing one.
 const KIND_CODES = { github: 'gh' };
@@ -121,9 +114,9 @@ module.exports = {
   fetchGithubUser,
   extractGistId,
   fetchGist,
-  fetchGithubUserByLogin,
   extractJsonFile,
   validateWrappedBlob,
   kindCodeFor,
   KIND_CODES,
+  GITHUB_LOGIN_RE,
 };

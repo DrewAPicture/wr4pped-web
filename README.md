@@ -14,23 +14,57 @@ There are two ways to publish:
 
 **From the `publish` skill, without leaving Claude Code:**
 
-1. The skill creates/updates a public gist for you and drives a device-code login (open `/device`, enter the code shown in your terminal) instead of the dashboard form. If you aren't logged in yet, Approve sends you through GitHub login and back to `/device` with your code still filled in; click Approve again to finish. (`/auth/github` accepts `?next=` only for `/device` or `/dashboard`; anything else goes to `/dashboard`.)
-2. It calls `POST /api/wraps` directly with the resulting token.
+1. The skill asks wr4pped.dev for a challenge, proves you own your GitHub account by putting that challenge in a short-lived **secret** gist, and gets back a single-use publish code.
+2. It sends the data blob straight to `POST /api/wraps` with that code — no data gist, no browser step, no wr4pped login.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 
-Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublishing dashboard-published pages, and device-flow approval; wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard), not what they can fetch. No GitHub access token is ever requested or stored; device-flow access tokens are JWTs signed with the same secret as the browser session cookie, but typed separately: a device-flow token is only accepted as an `Authorization: Bearer` token on `POST /api/wraps`, and a browser session cookie is never accepted as a bearer token (nor a device-flow token as a cookie).
+The dashboard flow supports only public gists, which are fetched unauthenticated: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
 
-## API (skill-facing)
+## Publishing from the skill (API)
 
-- `POST /api/auth/device/start` — mint a device code: `{}` → `{device_code, user_code, verification_uri, expires_in, interval}`.
-- `POST /api/auth/device/poll` — body `{device_code}` → `{status: "pending"|"approved"|"denied"|"expired", access_token?, token_type?, login?}`.
-- `POST /api/auth/device/approve` / `POST /api/auth/device/deny` — used by the `/device` page with the browser session cookie; body `{user_code}` → `{ok: true}`, or `404 invalid_user_code` if the code is unknown, expired or already used.
-- `POST /api/wraps` — header `Authorization: Bearer <access_token>`, body `{gistId, login, year}` → `{url, importedAt, updated}`. `gistId` may be a gist ID or URL; `login` must be the token owner's own GitHub login (case-insensitive) and match the gist's `login`, and `year` must match the gist's `year`.
-- `GET /api/wraps/recent` — public, unauthenticated; powers the homepage ticker. `{wraps: [{login, year, url, importedAt}]}`.
+All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BASE_URL` (bare paths when it's unset).
 
-Device codes expire after 15 minutes; an access token is valid for 30 days, is handed out once per approval, and works only as a bearer token for `POST /api/wraps` (it can't be used as a browser session).
+1. `POST /api/wraps/challenge` — body `{}` →
+   `{ "challenge", "secret", "verifyFile": "wr4pped-verify.txt", "verifyContent": "wr4pped-verify:<challenge>", "expiresIn": 600 }`.
+   The server stores the challenge, a SHA-256 hash of the secret (never the secret itself) and an expiry 10 minutes out.
+2. The client creates a **secret** gist (`gh gist create`, without `--public`) containing exactly one file, `wr4pped-verify.txt`, whose content is `verifyContent` (a trailing newline is fine).
+3. `POST /api/wraps/verify` — body `{ "challenge", "secret", "gistId" }` (`gistId` may be a gist ID or URL) →
+   `{ "publishCode", "login", "expiresIn": 300 }`.
+   The server checks the challenge is pending, unexpired and that the secret matches; fetches the gist from the GitHub API unauthenticated (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content) leaves the challenge pending, so the client can fix the gist and retry until it expires.
+4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
+   `{ "url": "<base>/<login>/gh/<year>", "importedAt": "<ISO time>", "updated": true|false }`.
+   The blob must pass schema validation (v1 or v2), be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and any older wrap for the same login and year that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
+5. The client deletes the verification gist afterwards (`gh gist delete <id> --yes`), whether publishing succeeded or not.
 
-Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`, `401 unauthorized` (missing, invalid or expired token, or the account no longer exists), `403 forbidden` (publishing for a login that isn't yours, or replacing another account's wrap for a login GitHub says you no longer hold), `404 gist_not_found` (GitHub says the gist doesn't exist or isn't public) / `invalid_device_code` / `invalid_user_code`, `409 conflict` (another publish changed the same wrap at the same moment; retry), `422 invalid_schema` (bad blob, unsupported kind, or login/year mismatch), `502 github_unavailable` (GitHub couldn't be reached or refused the request, e.g. rate limiting; retry later), `500 internal_error`. There is no rate limiting yet.
+`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "login", "year", "url", "importedAt" }] }`. `GET /<login>/gh/<year>` renders a published wrap (login matched case-insensitively) through the same renderer, escaping and Content-Security-Policy as `/w/<slug>` pages.
+
+Errors use `{ "error": { "code": "...", "message": "..." } }`:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | missing or unparseable `gistId`, or a malformed JSON body |
+| 400 | `invalid_challenge` | challenge unknown, expired or already verified, or wrong secret (deliberately not distinguished) |
+| 401 | `invalid_publish_code` | publish code unknown, expired or already used |
+| 403 | `owner_mismatch` | the blob's `login` isn't the verified gist owner |
+| 404 | `gist_not_found` | GitHub says the gist doesn't exist |
+| 409 | `conflict` | two publishes for the same wrap collided; retry (the code is not consumed) |
+| 413 | `payload_too_large` | body over 1 MB |
+| 422 | `verification_failed` | the gist lacks `wr4pped-verify.txt` with the expected content |
+| 422 | `invalid_schema` | the blob fails validation, isn't kind `github`, or has no four-digit `year` |
+| 429 | `rate_limited` | too many requests from this IP; honor `Retry-After` |
+| 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later |
+| 500 | `internal_error` | anything else |
+
+Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip`; see `TRUST_PROXY` below.
+
+### Threat model
+
+- **The challenge is server-issued and bound to a secret.** Only the client that requested a challenge holds its secret, and the server stores only the secret's hash and compares it in constant time. Copying someone's challenge into your own gist, or finding theirs, gets you nothing without the secret.
+- **Gist ownership proves account ownership.** Only the owner of a GitHub account can create a gist under it, so a gist containing your challenge, owned by account X, proves you control X. The server records X's numeric id and login from GitHub's API response, never from the client.
+- **The verification gist is secret and short-lived.** It's created unlisted, holds nothing but the challenge, and the client deletes it once done.
+- **Codes are single use and short-lived.** Challenges expire after 10 minutes and verify once; publish codes expire 5 minutes after verification and publish once. Each state change is a single conditional `UPDATE` (status and expiry checked in SQL), so concurrent requests can't reuse one. Secrets and codes are 256-bit random values and only their hashes are stored. They may appear in an agent transcript; their short lifetime and single use bound the exposure.
+- **You can only publish as yourself.** A publish code can only publish a blob whose `login` is the verified owner's login, stored under that account's id, at that account's current login's URL.
+- **Not covered:** someone who already controls your GitHub account (or your machine while a code is live) can publish as you, and the in-memory rate limits don't coordinate across processes.
 
 ## Environment variables
 
@@ -42,7 +76,8 @@ Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
-| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the device flow and `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
+| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
+| `TRUST_PROXY` | optional. Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) setting, e.g. `1` for one reverse proxy in front of the app. When unset (the default), `X-Forwarded-For` is ignored and `req.ip` is the connecting address, so behind a proxy every client shares one rate-limit bucket. Set it only to match the proxies actually in front of the app: trusting more hops than exist lets clients pick their own IP by sending `X-Forwarded-For` |
 
 Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
 

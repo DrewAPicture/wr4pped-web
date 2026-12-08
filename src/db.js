@@ -43,19 +43,23 @@ async function initSchema() {
   // Cross-kind routing/ticker metadata for the /<login>/<kindCode>/<year> publish flow
   // (skill-driven, via POST /api/wraps). Kept separate from `wrapped_pages` (the older
   // slug-based, dashboard-paste flow) so each kind can own its own payload table without
-  // this one ever needing to change.
+  // this one ever needing to change. Keyed on the publisher's numeric GitHub account id,
+  // which survives renames; `login` is the account's current login (GitHub casing), kept
+  // for routing and refreshed on every publish. Its collation is explicitly case-insensitive
+  // (GitHub logins are), so lookups by login use the index whatever the server default is.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wrap_profiles (
       id INT AUTO_INCREMENT PRIMARY KEY,
-      user_id INT NOT NULL,
       kind VARCHAR(32) NOT NULL,
-      login VARCHAR(255) NOT NULL,
+      github_id BIGINT UNSIGNED NOT NULL,
+      login VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
       year INT NOT NULL,
-      gist_id VARCHAR(64) NOT NULL,
       theme VARCHAR(32) NOT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY kind_login_year (kind, login, year)
+      UNIQUE KEY kind_github_year (kind, github_id, year),
+      KEY kind_login_year (kind, login, year),
+      KEY updated_at (updated_at)
     )
   `);
 
@@ -69,16 +73,23 @@ async function initSchema() {
     )
   `);
 
-  // Short-lived device codes for the CLI-facing device-code auth flow (POST /api/auth/device/*),
-  // parallel to the browser-redirect /auth/github flow used by the dashboard.
+  // Gist-challenge proofs for POST /api/wraps (see README "Publishing from the skill").
+  // pending -> verified (publish code issued, owner recorded) -> used (published).
+  // Expiry columns are DATETIME, always written and compared with UTC_TIMESTAMP() in SQL,
+  // so neither the app's clock, the session time zone nor TIMESTAMP auto-update rules can
+  // move them. Expired rows are deleted opportunistically when new challenges are issued.
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS device_codes (
-      device_code VARCHAR(64) PRIMARY KEY,
-      user_code VARCHAR(16) NOT NULL UNIQUE,
-      status ENUM('pending', 'approved', 'denied', 'expired') NOT NULL DEFAULT 'pending',
-      user_id INT NULL,
-      expires_at TIMESTAMP NOT NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    CREATE TABLE IF NOT EXISTS publish_challenges (
+      challenge CHAR(64) PRIMARY KEY,
+      secret_hash CHAR(64) NOT NULL,
+      status ENUM('pending', 'verified', 'used') NOT NULL DEFAULT 'pending',
+      github_id BIGINT UNSIGNED NULL,
+      login VARCHAR(255) NULL,
+      code_hash CHAR(64) NULL UNIQUE,
+      expires_at DATETIME NOT NULL,
+      code_expires_at DATETIME NULL,
+      created_at DATETIME NOT NULL,
+      KEY expires_at (expires_at)
     )
   `);
 }

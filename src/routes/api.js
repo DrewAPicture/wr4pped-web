@@ -1,17 +1,18 @@
 const crypto = require('crypto');
 const express = require('express');
 const { pool } = require('../db');
-const { requireAuth, requireBearerAuth } = require('../session');
+const { requireAuth } = require('../session');
 const {
   extractGistId,
   fetchGist,
-  fetchGithubUserByLogin,
   extractJsonFile,
   validateWrappedBlob,
   kindCodeFor,
+  GITHUB_LOGIN_RE,
 } = require('../github');
 const { assertKnownKind, themesForKind } = require('../templates');
 const asyncHandler = require('../async-handler');
+const { createRateLimiter } = require('../rate-limit');
 
 const router = express.Router();
 
@@ -86,169 +87,245 @@ function apiError(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
 }
 
-// Skill-facing publish endpoint — bearer-token authenticated (device flow), keyed on
-// (kind, login, year) rather than the dashboard flow's (user_id, gist_id)/slug.
-router.post('/wraps', requireBearerAuth, async (req, res) => {
-  const { gistId: gistInput, login, year } = req.body || {};
-  if (typeof gistInput !== 'string' || typeof login !== 'string' || year === undefined || year === null) {
-    return apiError(res, 400, 'invalid_request', 'Missing "gistId", "login", or "year"');
-  }
-  if (!/^\d{4}$/.test(String(year))) {
-    return apiError(res, 400, 'invalid_request', '"year" must be a four-digit year');
-  }
-  let gistId;
-  try {
-    gistId = extractGistId(gistInput);
-  } catch (err) {
-    return apiError(res, 400, 'invalid_request', err.message);
-  }
-  if (gistId.length > 64) {
-    return apiError(res, 400, 'invalid_request', '"gistId" is too long');
-  }
+// --- Skill publish flow: gist challenge -> publish code -> POST /api/wraps ---------------
+// See README "Publishing from the skill" for the contract and threat model.
 
-  let connection;
-  try {
-    // The token's login is a snapshot from when it was issued; check the current account row
-    // so a deleted account or a GitHub rename can't keep publishing under the old name.
-    const [[account]] = await pool.query('SELECT id, github_id, login FROM users WHERE id = ?', [req.user.userId]);
-    if (!account) {
-      return apiError(res, 401, 'unauthorized', 'Account for this access token no longer exists');
-    }
-    if (account.login.toLowerCase() !== login.toLowerCase()) {
-      return apiError(res, 403, 'forbidden', `You can only publish wraps for your own login (${account.login}). If you renamed your GitHub account, log out of wr4pped.dev, log back in and approve a new device code.`);
-    }
+const VERIFY_FILE = 'wr4pped-verify.txt';
+const VERIFY_PREFIX = 'wr4pped-verify:';
+const CHALLENGE_TTL_SECONDS = 600;
+const PUBLISH_CODE_TTL_SECONDS = 300;
+// 32 random bytes, hex-encoded: the format of every challenge, secret and publish code.
+const TOKEN_RE = /^[a-f0-9]{64}$/;
 
-    let gistData;
+const challengeLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 10 });
+const verifyLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
+const publishLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30 });
+
+function randomToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+// Constant-time comparison of two hex digests.
+function hashesEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
+function publicUrl(path) {
+  return `${process.env.PUBLIC_BASE_URL || ''}${path}`;
+}
+
+// 1. Issue a challenge. The secret is returned once and only its hash is stored, so the
+// challenge string (which ends up in a gist) is useless without it.
+router.post(
+  '/wraps/challenge',
+  challengeLimiter,
+  asyncHandler(async (req, res) => {
+    // Opportunistic cleanup of rows whose challenge and publish code have both expired.
+    await pool
+      .query(
+        `DELETE FROM publish_challenges
+         WHERE expires_at < UTC_TIMESTAMP()
+           AND (code_expires_at IS NULL OR code_expires_at < UTC_TIMESTAMP())
+         LIMIT 500`
+      )
+      .catch((err) => console.error('Cleaning up expired publish challenges failed:', err));
+
+    const challenge = randomToken();
+    const secret = randomToken();
+    await pool.query(
+      `INSERT INTO publish_challenges (challenge, secret_hash, status, expires_at, created_at)
+       VALUES (?, ?, 'pending', UTC_TIMESTAMP() + INTERVAL ? SECOND, UTC_TIMESTAMP())`,
+      [challenge, sha256Hex(secret), CHALLENGE_TTL_SECONDS]
+    );
+    res.json({
+      challenge,
+      secret,
+      verifyFile: VERIFY_FILE,
+      verifyContent: `${VERIFY_PREFIX}${challenge}`,
+      expiresIn: CHALLENGE_TTL_SECONDS,
+    });
+  })
+);
+
+// 3. Verify the challenge gist and hand out a single-use publish code bound to its owner.
+router.post(
+  '/wraps/verify',
+  verifyLimiter,
+  asyncHandler(async (req, res) => {
+    const { challenge, secret, gistId: gistInput } = req.body || {};
+    const invalidChallenge = () =>
+      apiError(res, 400, 'invalid_challenge', 'Challenge is unknown, expired, already used, or the secret is wrong. Request a new challenge.');
+
+    if (typeof gistInput !== 'string' || gistInput.length > 512) {
+      return apiError(res, 400, 'invalid_request', 'Missing "gistId" (a gist ID or URL)');
+    }
+    let gistId;
     try {
-      gistData = await fetchGist(gistId);
+      gistId = extractGistId(gistInput);
     } catch (err) {
-      if (err.notFound) return apiError(res, 404, 'gist_not_found', err.message);
-      // Rate limits, GitHub outages and network errors: the gist may be fine, so say so.
-      return apiError(res, 502, 'github_unavailable', `Couldn't fetch the gist from GitHub right now; try again later. (${err.message})`);
+      return apiError(res, 400, 'invalid_request', err.message);
+    }
+    if (gistId.length > 64) return apiError(res, 400, 'invalid_request', '"gistId" is too long');
+
+    if (typeof challenge !== 'string' || typeof secret !== 'string' || !TOKEN_RE.test(challenge) || !TOKEN_RE.test(secret)) {
+      return invalidChallenge();
+    }
+    const secretHash = sha256Hex(secret);
+    const [[row]] = await pool.query(
+      `SELECT secret_hash, status, expires_at > UTC_TIMESTAMP() AS live
+       FROM publish_challenges WHERE challenge = ?`,
+      [challenge]
+    );
+    // Same response whichever check fails, so callers can't probe challenge state.
+    const secretOk = hashesEqual(row ? row.secret_hash : sha256Hex(''), secretHash);
+    if (!row || !secretOk || row.status !== 'pending' || !Number(row.live)) return invalidChallenge();
+
+    let gist;
+    try {
+      gist = await fetchGist(gistId);
+    } catch (err) {
+      if (err.notFound) {
+        return apiError(res, 404, 'gist_not_found', 'GitHub says that gist does not exist. Check the gist ID and try again.');
+      }
+      return apiError(res, 502, 'github_unavailable', "Couldn't fetch the gist from GitHub right now; try again shortly.");
     }
 
-    let blob;
+    const files = gist && typeof gist.files === 'object' && gist.files ? gist.files : {};
+    const file = Object.prototype.hasOwnProperty.call(files, VERIFY_FILE) ? files[VERIFY_FILE] : null;
+    const owner = gist && gist.owner;
+    if (!file || typeof file.content !== 'string' || file.truncated || file.content.trim() !== `${VERIFY_PREFIX}${challenge}`) {
+      return apiError(res, 422, 'verification_failed', `The gist must contain a file named ${VERIFY_FILE} whose content is exactly the verifyContent from the challenge.`);
+    }
+    if (!owner || !Number.isSafeInteger(owner.id) || owner.id <= 0 || typeof owner.login !== 'string' || !GITHUB_LOGIN_RE.test(owner.login)) {
+      return apiError(res, 422, 'verification_failed', "Couldn't determine the gist's owner.");
+    }
+
+    // Single-use transition: only one verify can move this challenge out of 'pending', and
+    // only while it is unexpired and the secret still matches.
+    const publishCode = randomToken();
+    const [result] = await pool.query(
+      `UPDATE publish_challenges
+       SET status = 'verified', github_id = ?, login = ?, code_hash = ?,
+           code_expires_at = UTC_TIMESTAMP() + INTERVAL ? SECOND
+       WHERE challenge = ? AND secret_hash = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP()`,
+      [owner.id, owner.login, sha256Hex(publishCode), PUBLISH_CODE_TTL_SECONDS, challenge, secretHash]
+    );
+    if (result.affectedRows !== 1) return invalidChallenge();
+
+    res.json({ publishCode, login: owner.login, expiresIn: PUBLISH_CODE_TTL_SECONDS });
+  })
+);
+
+// 4. Publish a blob with a publish code. The wrap is stored under the verified gist owner's
+// GitHub account id and current login; the code is consumed only when the publish commits.
+router.post(
+  '/wraps',
+  publishLimiter,
+  asyncHandler(async (req, res) => {
+    const { publishCode, blob } = req.body || {};
+    const invalidCode = () =>
+      apiError(res, 401, 'invalid_publish_code', 'Publish code is invalid, expired or already used. Verify a new challenge.');
+
+    if (typeof publishCode !== 'string' || !TOKEN_RE.test(publishCode)) return invalidCode();
+    const codeHash = sha256Hex(publishCode);
+    const [[grant]] = await pool.query(
+      `SELECT challenge, code_hash, github_id, login FROM publish_challenges
+       WHERE code_hash = ? AND status = 'verified' AND code_expires_at > UTC_TIMESTAMP()`,
+      [codeHash]
+    );
+    if (!grant || !hashesEqual(grant.code_hash, codeHash)) return invalidCode();
+
     let kind;
     try {
-      blob = extractJsonFile(gistData);
       kind = validateWrappedBlob(blob);
     } catch (err) {
       return apiError(res, 422, 'invalid_schema', err.message);
     }
-
     // Only kinds with a payload table and a route are publishable this way.
     if (kind !== 'github') {
-      return apiError(res, 422, 'invalid_schema', `Kind "${kind}" can't be published via /api/wraps.`);
+      return apiError(res, 422, 'invalid_schema', `Kind "${String(kind).slice(0, 40)}" can't be published via /api/wraps.`);
+    }
+    if (!/^\d{4}$/.test(String(blob.year))) {
+      return apiError(res, 422, 'invalid_schema', 'Blob "year" must be a four-digit year');
+    }
+    if (typeof blob.login !== 'string' || blob.login.toLowerCase() !== grant.login.toLowerCase()) {
+      return apiError(res, 403, 'owner_mismatch', `This publish code can only publish a wrap for ${grant.login}, the verified gist owner; the blob is for ${String(blob.login).slice(0, 40)}.`);
     }
 
-    if (typeof blob.login !== 'string' || blob.login.toLowerCase() !== login.toLowerCase() || String(blob.year) !== String(year)) {
-      return apiError(
-        res,
-        422,
-        'invalid_schema',
-        `Gist content (login=${blob.login}, year=${blob.year}) does not match the requested login/year.`
-      );
-    }
-
-    // Store GitHub's canonical casing; lookups are case-insensitive under MySQL's default collation.
-    const canonicalLogin = account.login;
-    const yearNum = Number(year);
+    const githubId = String(grant.github_id);
+    const login = grant.login; // GitHub's casing, from the verified gist owner
+    const year = Number(blob.year);
     const dataJson = JSON.stringify(blob);
 
-    // users.login is only refreshed at browser login, so after a GitHub rename two accounts can
-    // both claim a login here. Before one account's publish replaces another's wrap, confirm with
-    // GitHub that the login currently belongs to the publisher. Returns an error-response
-    // function, or null when the publisher owns the login.
-    const verifyLoginOwnership = async () => {
-      let ghUser;
-      try {
-        ghUser = await fetchGithubUserByLogin(canonicalLogin);
-      } catch (err) {
-        return () =>
-          apiError(res, 502, 'github_unavailable', `Couldn't verify the login with GitHub right now; try again later. (${err.message})`);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      // Consume the code inside the transaction: a concurrent publish with the same code
+      // blocks on this row and then matches nothing; a failed publish rolls it back.
+      const [consumed] = await connection.query(
+        `UPDATE publish_challenges SET status = 'used'
+         WHERE challenge = ? AND status = 'verified' AND code_expires_at > UTC_TIMESTAMP()`,
+        [grant.challenge]
+      );
+      if (consumed.affectedRows !== 1) {
+        await connection.rollback();
+        return invalidCode();
       }
-      if (!ghUser || String(ghUser.id) !== String(account.github_id)) {
-        return () =>
-          apiError(
-            res,
-            403,
-            'forbidden',
-            `GitHub login "${canonicalLogin}" doesn't belong to this account anymore. Log in at wr4pped.dev again, then republish.`
-          );
+
+      const [[existing]] = await connection.query(
+        'SELECT id FROM wrap_profiles WHERE kind = ? AND github_id = ? AND year = ? FOR UPDATE',
+        [kind, githubId, year]
+      );
+
+      let profileId;
+      if (existing) {
+        profileId = existing.id;
+        await connection.query('UPDATE wrap_profiles SET login = ?, updated_at = NOW() WHERE id = ?', [login, profileId]);
+        await connection.query('UPDATE github_wrap_data SET data = ? WHERE wrap_profile_id = ?', [dataJson, profileId]);
+      } else {
+        const themes = themesForKind(kind);
+        const theme = themes[crypto.randomInt(themes.length)];
+        const [insertResult] = await connection.query(
+          'INSERT INTO wrap_profiles (kind, github_id, login, year, theme) VALUES (?, ?, ?, ?, ?)',
+          [kind, githubId, login, year, theme]
+        );
+        profileId = insertResult.insertId;
+        await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [profileId, dataJson]);
       }
-      return null;
-    };
 
-    // Do the GitHub check before taking the row lock, so a slow GitHub never holds a pooled
-    // connection and a wrap_profiles lock open.
-    let ownershipVerified = false;
-    const [[preexisting]] = await pool.query(
-      'SELECT user_id FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ?',
-      [kind, canonicalLogin, yearNum]
-    );
-    if (preexisting && preexisting.user_id !== account.id) {
-      const fail = await verifyLoginOwnership();
-      if (fail) return fail();
-      ownershipVerified = true;
-    }
-
-    connection = await pool.getConnection();
-    await connection.beginTransaction();
-
-    const [[existing]] = await connection.query(
-      'SELECT id, user_id, theme FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ? FOR UPDATE',
-      [kind, canonicalLogin, yearNum]
-    );
-
-    // The row changed hands between the pre-check and the lock (rare): don't call GitHub while
-    // holding the lock; release it and ask the client to retry, which re-runs the check above.
-    if (existing && existing.user_id !== account.id && !ownershipVerified) {
-      await connection.rollback();
-      return apiError(res, 409, 'conflict', 'This wrap was just changed by another publish; try again.');
-    }
-
-    let profileId;
-    let theme;
-    const updated = Boolean(existing);
-    if (existing) {
-      profileId = existing.id;
-      theme = existing.theme;
+      // A row for the same login under a different GitHub account is stale: that account has
+      // since been renamed and this login now belongs to the verified publisher. login's
+      // collation is case-insensitive; github_wrap_data rows go via ON DELETE CASCADE.
       await connection.query(
-        'UPDATE wrap_profiles SET user_id = ?, login = ?, gist_id = ?, updated_at = NOW() WHERE id = ?',
-        [account.id, canonicalLogin, gistId, profileId]
+        'DELETE FROM wrap_profiles WHERE kind = ? AND year = ? AND login = ? AND github_id <> ?',
+        [kind, year, login, githubId]
       );
-      await connection.query('UPDATE github_wrap_data SET data = ? WHERE wrap_profile_id = ?', [dataJson, profileId]);
-    } else {
-      const themes = themesForKind(kind);
-      theme = themes[crypto.randomInt(themes.length)].replace(/\.html$/, '');
-      const [insertResult] = await connection.query(
-        `INSERT INTO wrap_profiles (user_id, kind, login, year, gist_id, theme)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [account.id, kind, canonicalLogin, yearNum, gistId, theme]
-      );
-      profileId = insertResult.insertId;
-      await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [
-        profileId,
-        dataJson,
-      ]);
+
+      await connection.commit();
+
+      res.json({
+        url: publicUrl(`/${encodeURIComponent(login)}/${kindCodeFor(kind)}/${year}`),
+        importedAt: new Date().toISOString(),
+        updated: Boolean(existing),
+      });
+    } catch (err) {
+      await connection.rollback().catch(() => {});
+      // Two publishes for the same account/year raced to insert; the loser can just retry.
+      if (err && err.code === 'ER_DUP_ENTRY') {
+        return apiError(res, 409, 'conflict', 'Another publish for this wrap happened at the same moment; try again.');
+      }
+      throw err;
+    } finally {
+      connection.release();
     }
-
-    await connection.commit();
-
-    const baseUrl = process.env.PUBLIC_BASE_URL || '';
-    res.json({
-      url: `${baseUrl}/${canonicalLogin}/${kindCodeFor(kind)}/${yearNum}`,
-      importedAt: new Date().toISOString(),
-      updated,
-    });
-  } catch (err) {
-    if (connection) await connection.rollback().catch(() => {});
-    console.error('Publish via /api/wraps failed:', err);
-    if (!res.headersSent) apiError(res, 500, 'internal_error', 'Failed to publish wrap');
-  } finally {
-    if (connection) connection.release();
-  }
-});
+  })
+);
 
 // Public, unauthenticated feed powering the homepage ticker — never exposes payload data.
 router.get('/wraps/recent', async (req, res) => {

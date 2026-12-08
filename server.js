@@ -5,7 +5,6 @@ const cookieParser = require('cookie-parser');
 const { initSchema } = require('./src/db');
 const authRoutes = require('./src/routes/auth');
 const apiRoutes = require('./src/routes/api');
-const deviceRoutes = require('./src/routes/device');
 const publicRoutes = require('./src/routes/public');
 const wrapsRoutes = require('./src/routes/wraps');
 const { requireAuth } = require('./src/session');
@@ -13,21 +12,28 @@ const { requireAuth } = require('./src/session');
 const app = express();
 const port = process.env.PORT || 3000;
 
+// Behind a reverse proxy, req.ip (used by the publish API's per-IP rate limits) is the
+// proxy's address unless Express is told to trust it. Opt in with TRUST_PROXY: a hop
+// count ("1") or any other value Express's "trust proxy" setting accepts ("loopback", a
+// subnet list). Unset means X-Forwarded-For is ignored, since clients can forge it.
+if (process.env.TRUST_PROXY) {
+  const trust = process.env.TRUST_PROXY;
+  app.set('trust proxy', /^\d+$/.test(trust) ? Number(trust) : trust);
+}
+
+// POST /api/wraps carries the whole data blob, so only that route gets a larger body limit.
+// It's registered before the global parser, which then skips the already-parsed body.
+app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/auth', authRoutes);
 app.use('/api', apiRoutes);
-app.use('/api/auth/device', deviceRoutes);
 app.use('/w', publicRoutes);
 
 app.get('/dashboard', requireAuth, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
-});
-
-app.get('/device', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'device.html'));
 });
 
 app.get('/', (req, res) => {
@@ -48,6 +54,11 @@ app.use((err, req, res, next) => {
   const status = isClientError ? errStatus : 500;
   if (!isClientError) console.error('Unhandled request error:', err);
   const message = isClientError ? http.STATUS_CODES[status] || 'Bad request' : 'Something went wrong';
+  // The skill-facing publish API uses structured { error: { code, message } } errors.
+  if (req.path === '/api/wraps' || req.path.startsWith('/api/wraps/')) {
+    const code = status === 413 ? 'payload_too_large' : isClientError ? 'invalid_request' : 'internal_error';
+    return res.status(status).json({ error: { code, message } });
+  }
   if (req.originalUrl.startsWith('/api/')) {
     return res.status(status).json({ error: message });
   }

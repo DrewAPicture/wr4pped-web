@@ -198,7 +198,7 @@ const GITHUB_BLOB_V2 = t.object(
     languagesByLines: list(
       t.object(
         { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
-        { strict: true, required: ['name', 'linesAdded', 'linesRemoved'] }
+        { strict: true, required: ['name', 'linesAdded', 'linesRemoved', 'netLines'] }
       )
     ),
   },

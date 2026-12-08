@@ -299,8 +299,10 @@ function validateBlob(kind, blob) {
   const versions = Object.hasOwn(SCHEMAS, kind) ? SCHEMAS[kind] : null;
   if (!versions) throw new BlobError(`Unsupported wr4pped kind "${String(kind).slice(0, 40)}"`);
   if (!isPlainObject(blob)) throw new BlobError('Gist JSON must be an object');
-  const version = blob.schemaVersion === undefined ? 1 : blob.schemaVersion;
-  if (!Object.hasOwn(versions, version)) throw new BlobError(`Unsupported schemaVersion "${String(version).slice(0, 10)}"`);
+  // Only an exact 2 selects v2, matching wr4ppedNormalize in the templates.
+  // Anything else (missing, null, 1, "1.0", ...) is checked as v1, as it was
+  // before v2 existed, so pages already published keep rendering.
+  const version = blob.schemaVersion === 2 ? 2 : 1;
   checkGeneric(blob, '', 0);
   checkSpec(blob, versions[version], '');
   if (version === 2) checkV2Consistency(blob);

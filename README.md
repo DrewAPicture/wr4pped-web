@@ -34,7 +34,7 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
 4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
    `{ "url": "<base>/<login>/gh/<year>", "importedAt": "<ISO time>", "updated": true|false }`.
    The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and the account's wraps for other years move to that login too, and any wrap for the same login (in any year) that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
-5. The client deletes the verification gist afterwards (`gh gist delete <id> --yes`), whether publishing succeeded or not.
+5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether publishing succeeded or not.
 
 `GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "login", "year", "url", "importedAt" }] }`. `GET /<login>/gh/<year>` renders a published wrap (login matched case-insensitively) through the same renderer, escaping and Content-Security-Policy as `/w/<slug>` pages.
 

@@ -78,6 +78,7 @@ async function initSchema() {
   // Expiry columns are DATETIME, always written and compared with UTC_TIMESTAMP() in SQL,
   // so neither the app's clock, the session time zone nor TIMESTAMP auto-update rules can
   // move them. Expired rows are deleted opportunistically when new challenges are issued.
+  // `attempts` counts verifies that reached the GitHub fetch; verify stops at a fixed cap.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS publish_challenges (
       challenge CHAR(64) PRIMARY KEY,
@@ -88,6 +89,7 @@ async function initSchema() {
       code_hash CHAR(64) NULL UNIQUE,
       expires_at DATETIME NOT NULL,
       code_expires_at DATETIME NULL,
+      attempts INT UNSIGNED NOT NULL DEFAULT 0,
       created_at DATETIME NOT NULL,
       KEY expires_at (expires_at)
     )

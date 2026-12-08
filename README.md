@@ -18,7 +18,7 @@ There are two ways to publish:
 2. It sends the data blob straight to `POST /api/wraps` with that code — no data gist, no browser step, no wr4pped login.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 
-The dashboard flow supports only public gists, which are fetched unauthenticated: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
+The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which reach only public data, never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
 
 ## Publishing from the skill (API)
 
@@ -30,7 +30,7 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
 2. The client creates a **secret** gist (`gh gist create`, without `--public`) containing exactly one file, `wr4pped-verify.txt`, whose content is `verifyContent` (a trailing newline is fine).
 3. `POST /api/wraps/verify` — body `{ "challenge", "secret", "gistId" }` (`gistId` may be a gist ID or URL) →
    `{ "publishCode", "login", "expiresIn": 300 }`.
-   The server checks the challenge is pending, unexpired and that the secret matches; fetches the gist from the GitHub API unauthenticated (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content) leaves the challenge pending, so the client can fix the gist and retry until it expires.
+   The server checks the challenge is pending, unexpired and that the secret matches; spends one of the challenge's 5 verify attempts; fetches the gist from the GitHub API (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content, GitHub unavailable) leaves the challenge pending, so the client can fix the gist and retry, up to 5 verify attempts in all; after that, or once it expires, verify returns `invalid_challenge` and the client must request a new challenge. A wrong or malformed secret doesn't spend an attempt.
 4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
    `{ "url": "<base>/<login>/gh/<year>", "importedAt": "<ISO time>", "updated": true|false }`.
    The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and the account's wraps for other years move to that login too, and any wrap for the same login (in any year) that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
@@ -43,7 +43,7 @@ Errors use `{ "error": { "code": "...", "message": "..." } }`:
 | Status | Code | When |
 |---|---|---|
 | 400 | `invalid_request` | missing or unparseable `gistId`, or a malformed JSON body |
-| 400 | `invalid_challenge` | challenge unknown, expired or already verified, or wrong secret (deliberately not distinguished) |
+| 400 | `invalid_challenge` | challenge unknown, expired, already verified or out of verify attempts (5 per challenge), or wrong secret (deliberately not distinguished) |
 | 401 | `invalid_publish_code` | publish code unknown, expired or already used |
 | 403 | `owner_mismatch` | the blob's `login` isn't the verified gist owner |
 | 404 | `gist_not_found` | GitHub says the gist doesn't exist |
@@ -52,10 +52,14 @@ Errors use `{ "error": { "code": "...", "message": "..." } }`:
 | 422 | `verification_failed` | the gist lacks `wr4pped-verify.txt` with the expected content |
 | 422 | `invalid_schema` | the blob fails validation, isn't kind `github`, or has no four-digit `year` |
 | 429 | `rate_limited` | too many requests from this IP; honor `Retry-After` |
-| 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later |
+| 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later. The message is fixed text: GitHub's response is never passed through |
 | 500 | `internal_error` | anything else |
 
-Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below.
+Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below. Each challenge also allows at most 5 verify attempts that reach GitHub, counted in the database with an atomic increment before the fetch, so it holds across processes.
+
+### GitHub API rate limits
+
+Gist fetches (`POST /api/wraps/verify` and the dashboard's `POST /api/publish`) authenticate as the OAuth app with HTTP Basic auth (`GITHUB_CLIENT_ID:GITHUB_CLIENT_SECRET`). GitHub [allows OAuth app credentials for public data](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) and rates them at 5,000 requests/hour per app, instead of 60/hour per server IP unauthenticated. They give no access to any user's account, so they read exactly what an unauthenticated request can: public gists, and secret gists by id. If either variable is missing, fetches fall back to unauthenticated and the server logs a one-time warning. The credentials are never logged or returned; errors from a failed fetch carry only GitHub's status code.
 
 ### Threat model
 
@@ -72,8 +76,8 @@ Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challen
 
 | Var | Purpose |
 |---|---|
-| `GITHUB_CLIENT_ID` | GitHub OAuth App client ID |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
+| `GITHUB_CLIENT_ID` | GitHub OAuth App client ID. Also used, with the secret, to authenticate gist fetches (see [GitHub API rate limits](#github-api-rate-limits)) |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret. Without it (or the ID), gist fetches are unauthenticated: 60 requests/hour per IP |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
 | `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
@@ -90,7 +94,7 @@ Create an OAuth App at https://github.com/settings/developers with:
 - **Homepage URL**: `https://wr4pped.dev`
 - **Authorization callback URL**: must match `GITHUB_CALLBACK_URL` exactly (e.g. `https://wr4pped.dev/auth/github/callback`)
 
-No scopes are requested — login is for identity only (GitHub login/avatar), since gists are fetched unauthenticated.
+No scopes are requested — login is for identity only (GitHub login/avatar). Gists are fetched with the app's own client credentials, which need no scopes and reach only public data.
 
 ## Local development
 

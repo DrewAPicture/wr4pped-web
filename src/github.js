@@ -51,13 +51,37 @@ function extractGistId(input) {
   throw new Error('Could not parse a gist ID from that input');
 }
 
-// Bounds each unauthenticated GitHub API call so a slow or hung GitHub can't hold a request
-// open indefinitely.
+// Bounds each GitHub API gist fetch so a slow or hung GitHub can't hold a request open
+// indefinitely.
 const GITHUB_API_TIMEOUT_MS = 10000;
 
+// Gist fetches authenticate as the OAuth app (HTTP Basic, client_id:client_secret), which
+// GitHub allows for public data and rates at 5,000 requests/hour per app instead of 60 per
+// server IP. It grants no access to anyone's account, so it reads the same gists (public, or
+// secret by id) as an unauthenticated request. Without both env vars, fall back to
+// unauthenticated and warn once. The header value is never logged or put in an error.
+let warnedNoAppCredentials = false;
+function gistFetchHeaders() {
+  const headers = { Accept: 'application/vnd.github+json' };
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+  if (clientId && clientSecret) {
+    headers.Authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
+  } else if (!warnedNoAppCredentials) {
+    warnedNoAppCredentials = true;
+    console.warn(
+      'GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET not set: fetching gists unauthenticated (GitHub allows 60 requests/hour per IP).'
+    );
+  }
+  return headers;
+}
+
+// Errors thrown here carry only a fixed message and GitHub's status code, never GitHub's
+// response body or the request headers, so nothing derived from the credentials can reach a
+// client or a log.
 async function fetchGist(gistId) {
   const res = await fetch(`${GITHUB_API_URL}/gists/${gistId}`, {
-    headers: { Accept: 'application/vnd.github+json' },
+    headers: gistFetchHeaders(),
     signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
   });
   if (res.status === 404) {

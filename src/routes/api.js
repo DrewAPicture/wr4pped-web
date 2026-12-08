@@ -94,6 +94,9 @@ const VERIFY_FILE = 'wr4pped-verify.txt';
 const VERIFY_PREFIX = 'wr4pped-verify:';
 const CHALLENGE_TTL_SECONDS = 600;
 const PUBLISH_CODE_TTL_SECONDS = 300;
+// GitHub fetches one challenge may trigger. Each verify that gets past the secret check
+// spends one before the fetch, so a challenge allows at most this many failed verifies.
+const MAX_VERIFY_ATTEMPTS = 5;
 // 32 random bytes, hex-encoded: the format of every challenge, secret and publish code.
 const TOKEN_RE = /^[a-f0-9]{64}$/;
 
@@ -186,6 +189,16 @@ router.post(
     // Same response whichever check fails, so callers can't probe challenge state.
     const secretOk = hashesEqual(row ? row.secret_hash : sha256Hex(''), secretHash);
     if (!row || !secretOk || row.status !== 'pending' || !Number(row.live)) return invalidChallenge();
+
+    // Spend an attempt atomically before calling GitHub, so concurrent verifies can't exceed
+    // the cap. Once it's spent the challenge is unusable (invalid_challenge, like any other).
+    const [spent] = await pool.query(
+      `UPDATE publish_challenges SET attempts = attempts + 1
+       WHERE challenge = ? AND secret_hash = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP()
+         AND attempts < ?`,
+      [challenge, secretHash, MAX_VERIFY_ATTEMPTS]
+    );
+    if (spent.affectedRows !== 1) return invalidChallenge();
 
     let gist;
     try {

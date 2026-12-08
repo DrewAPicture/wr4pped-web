@@ -26,6 +26,16 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// Last-resort handler for errors passed to next(), including rejected async handlers.
+app.use((err, req, res, next) => {
+  console.error('Unhandled request error:', err);
+  if (res.headersSent) return next(err);
+  if (req.originalUrl.startsWith('/api/')) {
+    return res.status(500).json({ error: 'Something went wrong' });
+  }
+  res.status(500).send('Something went wrong');
+});
+
 async function start() {
   try {
     await initSchema();

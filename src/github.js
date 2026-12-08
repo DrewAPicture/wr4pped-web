@@ -67,7 +67,11 @@ function extractJsonFile(gist) {
 }
 
 function validateWrappedBlob(blob) {
+  if (!blob || typeof blob !== 'object' || Array.isArray(blob)) {
+    throw new Error('Gist JSON must be an object');
+  }
   const kind = blob.kind || 'github';
+  if (typeof kind !== 'string') throw new Error('Gist JSON "kind" must be a string');
   if (kind === 'github') {
     if (!blob.login || !blob.year || !blob.totals) {
       throw new Error('Gist JSON does not look like a wr4pped:github data blob (missing login/year/totals)');

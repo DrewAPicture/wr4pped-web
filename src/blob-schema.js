@@ -33,7 +33,10 @@ const GITHUB_LOGIN = require('github-username-regex-js');
 // for them are re-validated on every view, so keep accepting them. Neither
 // pattern allows markup.
 const LEGACY_LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
-const LOGIN = { test: (s) => LEGACY_LOGIN.test(s) || GITHUB_LOGIN.test(s) };
+// GITHUB_LOGIN's EMU branch has no length limit, so cap logins here: a 39-char
+// handle, "_" and a shortcode fit well within it.
+const MAX_LOGIN = 64;
+const LOGIN = { test: (s) => s.length <= MAX_LOGIN && (LEGACY_LOGIN.test(s) || GITHUB_LOGIN.test(s)) };
 // IANA zone names, canonical or alias ("Asia/Kolkata", "Etc/UTC", "US/Pacific").
 // The name must also be one Intl.DateTimeFormat accepts; see checkSpec.
 const TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+\-\/]{0,63}$/;

@@ -27,7 +27,16 @@ const MAX_DEPTH = 8;
 
 // GitHub's username rules, including Enterprise Managed User logins
 // (handle_shortcode): https://github.com/GrantBirki/github-username-regex-js
-const LOGIN = require('github-username-regex-js');
+const GITHUB_LOGIN = require('github-username-regex-js');
+// The looser pattern earlier versions accepted. Some legacy GitHub logins have
+// trailing or doubled hyphens that GITHUB_LOGIN rejects, and pages published
+// for them are re-validated on every view, so keep accepting them. Neither
+// pattern allows markup.
+const LEGACY_LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+const LOGIN = { test: (s) => LEGACY_LOGIN.test(s) || GITHUB_LOGIN.test(s) };
+// IANA zone names, canonical or alias ("Asia/Kolkata", "Etc/UTC", "US/Pacific").
+// The name must also be one Intl.DateTimeFormat accepts; see checkSpec.
+const TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+\-\/]{0,63}$/;
 // GitHub Linguist language names, e.g. "C++", "C#", "Objective-C", "Ren'Py",
 // "Graphviz (DOT)". No "<", ">", '"' or "&".
 const LANGUAGE = /^[A-Za-z0-9][A-Za-z0-9 +#.*()'\/,_-]{0,49}$/;
@@ -134,9 +143,10 @@ const GITHUB_BLOB_V2 = t.object(
     generatedAt: ts(),
     timeZone: t.timeZone(),
     isWorkProfile: t.bool(),
-    totals: GITHUB_BLOB.fields.totals,
-    averages: GITHUB_BLOB.fields.averages,
-    aiCoAuthorship: GITHUB_BLOB.fields.aiCoAuthorship,
+    // Same fields as v1, but strict: unknown keys may not hold text.
+    totals: { ...GITHUB_BLOB.fields.totals, strict: true },
+    averages: { ...GITHUB_BLOB.fields.averages, strict: true },
+    aiCoAuthorship: { ...GITHUB_BLOB.fields.aiCoAuthorship, strict: true },
     streaks: t.object({ longest: span2(), longestGap: span2(), streakAtYearEnd: t.int({ min: 0 }) }, { strict: true }),
     busiest: t.object(
       {
@@ -148,7 +158,7 @@ const GITHUB_BLOB_V2 = t.object(
     ),
     firstCommitAt: ts(),
     lastCommitAt: ts(),
-    biggestCommit: GITHUB_BLOB.fields.biggestCommit,
+    biggestCommit: { ...GITHUB_BLOB.fields.biggestCommit, strict: true },
     badges: t.object(
       {
         workLifeBalance: t.object(
@@ -203,7 +213,18 @@ function checkGeneric(value, path, depth) {
   }
 }
 
-const TIME_ZONES = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]);
+// Intl.supportedValuesOf('timeZone') lists only ICU's canonical names, which
+// leaves out common aliases (Asia/Kolkata, Etc/UTC) and changes between ICU
+// versions, so ask Intl.DateTimeFormat whether it knows the name instead.
+function isTimeZone(value) {
+  if (typeof value !== 'string' || !TIME_ZONE.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // In strict objects, fields the schema doesn't know may hold numbers and
 // booleans (and lists or objects of them) but never strings.
@@ -236,7 +257,7 @@ function checkSpec(value, spec, path) {
       if (!spec.values.includes(value)) fail(path, `must be one of: ${spec.values.join(', ')}`);
       break;
     case 'timeZone':
-      if (typeof value !== 'string' || !TIME_ZONES.has(value)) fail(path, 'must be an IANA time zone like America/Denver');
+      if (!isTimeZone(value)) fail(path, 'must be an IANA time zone like America/Denver');
       break;
     case 'array':
       if (!Array.isArray(value)) fail(path, 'must be a list');

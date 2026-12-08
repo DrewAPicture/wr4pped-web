@@ -14,7 +14,7 @@ router.get(
   '/:login/:kindCode/:year',
   asyncHandler(async (req, res, next) => {
     const { login, kindCode, year } = req.params;
-    if (kindCode !== GITHUB_KIND_CODE) return next(); // not a kind we recognize; let it 404 upstream
+    if (kindCode.toLowerCase() !== GITHUB_KIND_CODE) return next(); // not a kind we recognize; let it 404 upstream
     // MySQL would loosely cast '2025abc' or '02025' to 2025; only the canonical form matches.
     if (!/^\d{4}$/.test(year)) return next();
     if (!GITHUB_LOGIN_RE.test(login)) return next();

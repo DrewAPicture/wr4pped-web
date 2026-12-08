@@ -83,14 +83,27 @@ function gistFetchHeaders() {
 // response body or the request headers, so nothing derived from the credentials can reach a
 // client or a log.
 async function fetchGist(gistId) {
-  const res = await fetch(`${GITHUB_API_URL}/gists/${gistId}`, {
-    headers: gistFetchHeaders(),
-    signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
-  });
+  let res;
+  try {
+    res = await fetch(`${GITHUB_API_URL}/gists/${gistId}`, {
+      headers: gistFetchHeaders(),
+      signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
+    });
+  } catch (cause) {
+    // Timeouts and network failures get a fixed, user-facing message (the dashboard shows
+    // it as-is) rather than the runtime's "The operation was aborted due to timeout".
+    const timedOut = cause && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
+    throw new Error(timedOut ? 'GitHub took too long to respond; try again shortly.' : "Couldn't reach GitHub; try again shortly.");
+  }
   if (res.status === 404) {
-    const err = new Error('Gist not found (it must be public)');
+    const err = new Error('Gist not found. Check the gist URL or ID.');
     err.notFound = true;
     throw err;
+  }
+  if (res.status === 401) {
+    // With app credentials set, 401 means GitHub rejected them: an operator misconfiguration
+    // that fails every gist fetch, so say so plainly in the log.
+    console.error('GitHub rejected the gist fetch with 401: check GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET.');
   }
   if (!res.ok) throw new Error(`Failed to fetch gist (${res.status})`);
   return res.json();

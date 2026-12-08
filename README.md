@@ -18,7 +18,7 @@ There are two ways to publish:
 2. It sends the data blob straight to `POST /api/wraps` with that code — no data gist, no browser step, no wr4pped login.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 
-The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which reach only public data, never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
+The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which allow public data reads only (public gists, and secret gists by id), never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
 
 ## Publishing from the skill (API)
 
@@ -94,7 +94,7 @@ Create an OAuth App at https://github.com/settings/developers with:
 - **Homepage URL**: `https://wr4pped.dev`
 - **Authorization callback URL**: must match `GITHUB_CALLBACK_URL` exactly (e.g. `https://wr4pped.dev/auth/github/callback`)
 
-No scopes are requested — login is for identity only (GitHub login/avatar). Gists are fetched with the app's own client credentials, which need no scopes and reach only public data.
+No scopes are requested — login is for identity only (GitHub login/avatar). Gists are fetched with the app's own client credentials, which need no scopes and allow public data reads only (public gists, and secret gists by id).
 
 ## Local development
 

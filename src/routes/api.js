@@ -210,6 +210,7 @@ router.post(
       if (err.notFound) {
         return apiError(res, 404, 'gist_not_found', 'GitHub says that gist does not exist. Check the gist ID and try again.');
       }
+      console.error('Verify: gist fetch failed:', err.message);
       return apiError(res, 502, 'github_unavailable', "Couldn't fetch the gist from GitHub right now; try again shortly.");
     }
 

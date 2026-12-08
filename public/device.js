@@ -4,17 +4,16 @@ const approveBtn = document.getElementById('approve-btn');
 const denyBtn = document.getElementById('deny-btn');
 const PENDING_CODE_KEY = 'wr4pped_device_code';
 
-// Prefill only — the user still has to click Approve. A code saved before the login redirect
-// wins over ?code= so the round trip lands back on exactly what they typed.
+// Restores only a code the user typed here before the login redirect, and the user still has
+// to click Approve. There's deliberately no ?code= prefill: a link carrying someone else's
+// code would make approving an attacker's terminal a single click.
 function prefillCode() {
   let saved = null;
   try {
     saved = sessionStorage.getItem(PENDING_CODE_KEY);
     sessionStorage.removeItem(PENDING_CODE_KEY);
   } catch {}
-  const fromQuery = new URLSearchParams(window.location.search).get('code');
-  const code = saved || fromQuery;
-  if (code) codeInput.value = code.trim().slice(0, 32);
+  if (saved) codeInput.value = saved.trim().slice(0, 32);
   return Boolean(saved);
 }
 

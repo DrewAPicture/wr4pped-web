@@ -5,6 +5,7 @@ const { requireAuth, requireBearerAuth } = require('../session');
 const {
   extractGistId,
   fetchGist,
+  fetchGithubUserByLogin,
   extractJsonFile,
   validateWrappedBlob,
   kindCodeFor,
@@ -109,7 +110,7 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
   try {
     // The token's login is a snapshot from when it was issued; check the current account row
     // so a deleted account or a GitHub rename can't keep publishing under the old name.
-    const [[account]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [req.user.userId]);
+    const [[account]] = await pool.query('SELECT id, github_id, login FROM users WHERE id = ?', [req.user.userId]);
     if (!account) {
       return apiError(res, 401, 'unauthorized', 'Account for this access token no longer exists');
     }
@@ -121,7 +122,9 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
     try {
       gistData = await fetchGist(gistId);
     } catch (err) {
-      return apiError(res, 404, 'gist_not_found', err.message);
+      if (err.notFound) return apiError(res, 404, 'gist_not_found', err.message);
+      // Rate limits, GitHub outages and network errors: the gist may be fine, so say so.
+      return apiError(res, 502, 'github_unavailable', `Couldn't fetch the gist from GitHub right now; try again later. (${err.message})`);
     }
 
     let blob;
@@ -156,9 +159,31 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
     await connection.beginTransaction();
 
     const [[existing]] = await connection.query(
-      'SELECT id, theme FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ? FOR UPDATE',
+      'SELECT id, user_id, theme FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ? FOR UPDATE',
       [kind, canonicalLogin, yearNum]
     );
+
+    // users.login is only refreshed at browser login, so after a GitHub rename two accounts can
+    // both claim a login here. Before one account's publish replaces another's wrap, confirm with
+    // GitHub that the login currently belongs to the publisher.
+    if (existing && existing.user_id !== account.id) {
+      let ghUser;
+      try {
+        ghUser = await fetchGithubUserByLogin(canonicalLogin);
+      } catch (err) {
+        await connection.rollback();
+        return apiError(res, 502, 'github_unavailable', `Couldn't verify the login with GitHub right now; try again later. (${err.message})`);
+      }
+      if (!ghUser || String(ghUser.id) !== String(account.github_id)) {
+        await connection.rollback();
+        return apiError(
+          res,
+          403,
+          'forbidden',
+          `GitHub login "${canonicalLogin}" doesn't belong to this account anymore. Log in at wr4pped.dev again, then republish.`
+        );
+      }
+    }
 
     let profileId;
     let theme;

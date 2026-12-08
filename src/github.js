@@ -52,8 +52,22 @@ async function fetchGist(gistId) {
   const res = await fetch(`${GITHUB_API_URL}/gists/${gistId}`, {
     headers: { Accept: 'application/vnd.github+json' },
   });
-  if (res.status === 404) throw new Error('Gist not found (it must be public)');
+  if (res.status === 404) {
+    const err = new Error('Gist not found (it must be public)');
+    err.notFound = true;
+    throw err;
+  }
   if (!res.ok) throw new Error(`Failed to fetch gist (${res.status})`);
+  return res.json();
+}
+
+// Public profile lookup by login (unauthenticated). Returns null when no such user exists.
+async function fetchGithubUserByLogin(login) {
+  const res = await fetch(`${GITHUB_API_URL}/users/${encodeURIComponent(login)}`, {
+    headers: { Accept: 'application/vnd.github+json' },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Failed to look up GitHub user (${res.status})`);
   return res.json();
 }
 
@@ -101,6 +115,7 @@ module.exports = {
   fetchGithubUser,
   extractGistId,
   fetchGist,
+  fetchGithubUserByLogin,
   extractJsonFile,
   validateWrappedBlob,
   kindCodeFor,

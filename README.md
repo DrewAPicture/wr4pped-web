@@ -30,7 +30,7 @@ Only public gists are supported either way — gists are fetched unauthenticated
 
 Device codes expire after 15 minutes; an access token is valid for 30 days, is handed out once per approval, and works only as a bearer token for `POST /api/wraps` (it can't be used as a browser session).
 
-Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`, `401 unauthorized` (missing, invalid or expired token, or the account no longer exists), `403 forbidden` (publishing for a login that isn't yours), `404 gist_not_found` / `invalid_device_code` / `invalid_user_code`, `422 invalid_schema` (bad blob, unsupported kind, or login/year mismatch), `500 internal_error`. There is no rate limiting yet.
+Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`, `401 unauthorized` (missing, invalid or expired token, or the account no longer exists), `403 forbidden` (publishing for a login that isn't yours, or replacing another account's wrap for a login GitHub says you no longer hold), `404 gist_not_found` (GitHub says the gist doesn't exist or isn't public) / `invalid_device_code` / `invalid_user_code`, `422 invalid_schema` (bad blob, unsupported kind, or login/year mismatch), `502 github_unavailable` (GitHub couldn't be reached or refused the request, e.g. rate limiting; retry later), `500 internal_error`. There is no rate limiting yet.
 
 ## Environment variables
 

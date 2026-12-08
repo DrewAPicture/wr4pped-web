@@ -70,7 +70,11 @@ router.post('/approve', requireAuth, async (req, res) => {
 
   try {
     const [result] = await pool.query(
-      `UPDATE device_codes SET status = 'approved', user_id = ?
+      // Setting expires_at to itself stops servers that gave it an implicit
+      // ON UPDATE CURRENT_TIMESTAMP (MariaDB < 10.10, or MySQL with
+      // explicit_defaults_for_timestamp off) from resetting it to NOW(), which would
+      // make every approval read as expired on the next poll.
+      `UPDATE device_codes SET status = 'approved', user_id = ?, expires_at = expires_at
        WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
       [req.user.userId, user_code.trim()]
     );

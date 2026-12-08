@@ -308,3 +308,41 @@ body.home {
 .home .panel .note { padding: 12px 4px; }
 .home .panel .note:last-child { padding-bottom: 2px; }
 .home .note + pre { padding-top: 10px; }
+
+/* Recently published ticker (filled by /recent.js) */
+.home .recent { margin: 0 0 48px; }
+.home .recent-heading {
+  font: 700 0.95rem "JetBrains Mono", ui-monospace, monospace;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  margin: 0 0 14px;
+}
+.home .ticker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.home .ticker p { margin: 0; }
+.home .tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-decoration: none;
+  color: var(--ink);
+  font: 0.9rem "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 0.15s, color 0.15s;
+}
+.home .tile:hover,
+.home .tile:focus-visible { border-color: var(--cyan); color: var(--cyan); }
+.home .tile img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.home .tile-year { color: var(--magenta); font-size: 0.85rem; }

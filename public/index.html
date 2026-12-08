@@ -20,7 +20,7 @@
     <h1 class="wordmark">wr<span class="four">4</span>pped</h1>
     <p class="tagline">The year-in-code report you didn&rsquo;t know you needed.</p>
 
-    <p class="intro">Your commits, PRs, streaks, and other stats all rolled into one shareable report with a random theme.</p>
+    <p class="intro">Your commits, PRs, streaks, and other stats all rolled into one shareable report with a random theme. And don&rsquo;t worry, your repo names get stripped, they <em>straight don&rsquo;t exist, no names and no fingerprints.</em></p>
     <p class="intro">Install the <code>wr4pped:github</code> skill in your favorite agent to get started:</p>
 
     <div class="tabs">
@@ -46,7 +46,14 @@
         Contribute on GitHub
       </a>
     </p>
+
+    <section class="recent">
+      <h2 class="recent-heading">Recently published</h2>
+      <div id="recent-ticker" class="ticker">Loading…</div>
+    </section>
   </main>
+
+  <script src="/recent.js"></script>
 
   <script>
     document.querySelectorAll('.copy').forEach(function (btn) {

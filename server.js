@@ -1,3 +1,4 @@
+const http = require('http');
 const path = require('path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
@@ -5,11 +6,30 @@ const { initSchema } = require('./src/db');
 const authRoutes = require('./src/routes/auth');
 const apiRoutes = require('./src/routes/api');
 const publicRoutes = require('./src/routes/public');
+const wrapsRoutes = require('./src/routes/wraps');
 const { requireAuth } = require('./src/session');
 
 const app = express();
 const port = process.env.PORT || 3000;
 
+// Behind a reverse proxy, req.ip (used by the publish API's per-IP rate limits) is the
+// proxy's address unless Express is told to trust it. Opt in with TRUST_PROXY: a hop
+// count ("1") or any other value Express's "trust proxy" setting accepts ("loopback", a
+// subnet list). Unset means X-Forwarded-For is ignored, since clients can forge it.
+if (process.env.TRUST_PROXY) {
+  const trust = process.env.TRUST_PROXY.trim();
+  const lower = trust.toLowerCase();
+  // Express compiles any other string as an address/subnet list, so "true"/"false" must be
+  // passed as booleans or it throws "invalid IP address" at startup.
+  app.set(
+    'trust proxy',
+    /^\d+$/.test(trust) ? Number(trust) : lower === 'true' ? true : lower === 'false' ? false : trust
+  );
+}
+
+// POST /api/wraps carries the whole data blob, so only that route gets a larger body limit.
+// It's registered before the global parser, which then skips the already-parsed body.
+app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -24,6 +44,31 @@ app.get('/dashboard', requireAuth, (req, res) => {
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Registered last: a three-segment catch-all at the app root (/<login>/<kindCode>/<year>),
+// so it never shadows the more specific routes above.
+app.use('/', wrapsRoutes);
+
+// Last-resort handler for errors passed to next(), including rejected async handlers.
+// Client errors raised by middleware (bad JSON body, oversized body, malformed URL)
+// carry a 4xx status; keep it rather than reporting them as server errors.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const errStatus = err.status || err.statusCode;
+  const isClientError = Number.isInteger(errStatus) && errStatus >= 400 && errStatus < 500;
+  const status = isClientError ? errStatus : 500;
+  if (!isClientError) console.error('Unhandled request error:', err);
+  const message = isClientError ? http.STATUS_CODES[status] || 'Bad request' : 'Something went wrong';
+  // The skill-facing publish API uses structured { error: { code, message } } errors.
+  if (req.path === '/api/wraps' || req.path.startsWith('/api/wraps/')) {
+    const code = status === 413 ? 'payload_too_large' : isClientError ? 'invalid_request' : 'internal_error';
+    return res.status(status).json({ error: { code, message } });
+  }
+  if (req.originalUrl.startsWith('/api/')) {
+    return res.status(status).json({ error: message });
+  }
+  res.status(status).send(message);
 });
 
 async function start() {

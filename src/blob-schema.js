@@ -6,14 +6,21 @@
 // - known fields must have the right type, and identifiers/dates must match a
 //   strict format;
 // - every string anywhere in the blob, including fields this schema doesn't
-//   know yet, must be free of "<" and ">", so no value can carry markup.
+//   know yet, must be free of "<" and ">", so no value can carry markup. The
+//   one exception is methodologyNotes: free-text caveats that every template
+//   writes with textContent, so they may say things like "PRs > 500 lines".
+//   A template that ever renders them with innerHTML must escape them first.
 // Unknown fields are allowed because the skill's schema grows over time.
 
 const MAX_STRING = 1000;
 const MAX_ARRAY = 1000;
 const MAX_DEPTH = 8;
 
-const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+// Letters, digits and hyphens, plus "_" for Enterprise Managed User logins
+// (handle_shortcode).
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+// Paths of strings that templates only ever render as text.
+const TEXT_ONLY = /^methodologyNotes\[\d+\]$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const MONTH = /^\d{4}-\d{2}$/;
@@ -97,7 +104,7 @@ function checkGeneric(value, path, depth) {
   if (depth > MAX_DEPTH) fail(path, 'is nested too deeply');
   if (typeof value === 'string') {
     if (value.length > MAX_STRING) fail(path, `is longer than ${MAX_STRING} characters`);
-    if (/[<>]/.test(value)) fail(path, 'must not contain "<" or ">"');
+    if (/[<>]/.test(value) && !TEXT_ONLY.test(path)) fail(path, 'must not contain "<" or ">"');
   } else if (typeof value === 'number') {
     if (!Number.isFinite(value)) fail(path, 'must be a finite number');
   } else if (Array.isArray(value)) {
@@ -155,7 +162,7 @@ const SCHEMAS = { github: GITHUB_BLOB };
 
 // Throws a BlobError describing the first problem found.
 function validateBlob(kind, blob) {
-  const schema = SCHEMAS[kind];
+  const schema = Object.hasOwn(SCHEMAS, kind) ? SCHEMAS[kind] : null;
   if (!schema) throw new BlobError(`Unsupported wr4pped kind "${String(kind).slice(0, 40)}"`);
   if (!isPlainObject(blob)) throw new BlobError('Gist JSON must be an object');
   checkGeneric(blob, '', 0);

@@ -1,3 +1,4 @@
+const http = require('http');
 const path = require('path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
@@ -24,6 +25,22 @@ app.get('/dashboard', requireAuth, (req, res) => {
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Last-resort handler for errors passed to next(), including rejected async handlers.
+// Client errors raised by middleware (bad JSON body, oversized body, malformed URL)
+// carry a 4xx status; keep it rather than reporting them as server errors.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const errStatus = err.status || err.statusCode;
+  const isClientError = Number.isInteger(errStatus) && errStatus >= 400 && errStatus < 500;
+  const status = isClientError ? errStatus : 500;
+  if (!isClientError) console.error('Unhandled request error:', err);
+  const message = isClientError ? http.STATUS_CODES[status] || 'Bad request' : 'Something went wrong';
+  if (req.originalUrl.startsWith('/api/')) {
+    return res.status(status).json({ error: message });
+  }
+  res.status(status).send(message);
 });
 
 async function start() {

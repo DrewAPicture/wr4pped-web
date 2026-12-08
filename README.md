@@ -2,7 +2,9 @@
 
 Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards.
 
-Flow:
+There are two ways to publish:
+
+**Manual, from a browser:**
 
 1. Generate a data blob with a [wr4pped](https://github.com/DrewAPicture/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
 2. Paste that JSON into a **public** GitHub Gist as a single file whose name ends in `.json` (for example `wrapped.json`). GitHub names a file left unnamed `gistfile1.txt`, which can't be published.
@@ -10,7 +12,63 @@ Flow:
 4. Paste the gist URL/ID into the dashboard's publish form.
 5. Get back a public link (`/w/<slug>`) anyone can open — no login required.
 
-Only public gists are supported — the gist is fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard and unpublish), not what they can fetch. No GitHub access token is ever requested or stored.
+**From the `publish` skill, without leaving Claude Code:**
+
+1. The skill asks wr4pped.dev for a challenge, proves you own your GitHub account by putting that challenge in a short-lived **secret** gist, and gets back a single-use publish code.
+2. It sends the data blob straight to `POST /api/wraps` with that code — no data gist, no browser step, no wr4pped login.
+3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
+
+The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which allow public data reads only (public gists, and secret gists by id), never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
+
+## Publishing from the skill (API)
+
+All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BASE_URL` (bare paths when it's unset).
+
+1. `POST /api/wraps/challenge` — body `{}` →
+   `{ "challenge", "secret", "verifyFile": "wr4pped-verify.txt", "verifyContent": "wr4pped-verify:<challenge>", "expiresIn": 600 }`.
+   The server stores the challenge, a SHA-256 hash of the secret (never the secret itself) and an expiry 10 minutes out.
+2. The client creates a **secret** gist (`gh gist create`, without `--public`) containing exactly one file, `wr4pped-verify.txt`, whose content is `verifyContent` (a trailing newline is fine).
+3. `POST /api/wraps/verify` — body `{ "challenge", "secret", "gistId" }` (`gistId` may be a gist ID or URL) →
+   `{ "publishCode", "login", "expiresIn": 300 }`.
+   The server checks the challenge is pending, unexpired and that the secret matches; spends one of the challenge's 5 verify attempts; fetches the gist from the GitHub API (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content, GitHub unavailable) leaves the challenge pending, so the client can fix the gist and retry, up to 5 verify attempts in all; after that, or once it expires, verify returns `invalid_challenge` and the client must request a new challenge. A wrong or malformed secret doesn't spend an attempt.
+4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
+   `{ "url": "<base>/<login>/gh/<year>", "importedAt": "<ISO time>", "updated": true|false }`.
+   The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and the account's wraps for other years move to that login too, and any wrap for the same login (in any year) that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
+5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether publishing succeeded or not.
+
+`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "login", "year", "url", "importedAt" }] }`. `GET /<login>/gh/<year>` renders a published wrap (login matched case-insensitively) through the same renderer, escaping and Content-Security-Policy as `/w/<slug>` pages.
+
+Errors use `{ "error": { "code": "...", "message": "..." } }`:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | missing or unparseable `gistId`, or a malformed JSON body |
+| 400 | `invalid_challenge` | challenge unknown, expired, already verified or out of verify attempts (5 per challenge), or wrong secret (deliberately not distinguished) |
+| 401 | `invalid_publish_code` | publish code unknown, expired or already used |
+| 403 | `owner_mismatch` | the blob's `login` isn't the verified gist owner |
+| 404 | `gist_not_found` | GitHub says the gist doesn't exist |
+| 409 | `conflict` | two publishes for the same wrap collided; retry (the code is not consumed) |
+| 413 | `payload_too_large` | body over 1 MB |
+| 422 | `verification_failed` | the gist lacks `wr4pped-verify.txt` with the expected content |
+| 422 | `invalid_schema` | the blob fails validation, isn't kind `github`, or has no four-digit `year` |
+| 429 | `rate_limited` | too many requests from this IP; honor `Retry-After` |
+| 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later. The message is fixed text: GitHub's response is never passed through |
+| 500 | `internal_error` | anything else |
+
+Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below. Each challenge also allows at most 5 verify attempts that reach GitHub, counted in the database with an atomic increment before the fetch, so it holds across processes.
+
+### GitHub API rate limits
+
+Gist fetches (`POST /api/wraps/verify` and the dashboard's `POST /api/publish`) authenticate as the OAuth app with HTTP Basic auth (`GITHUB_CLIENT_ID:GITHUB_CLIENT_SECRET`). GitHub [allows OAuth app credentials for public data](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) and rates them at 5,000 requests/hour per app, instead of 60/hour per server IP unauthenticated. They give no access to any user's account, so they read exactly what an unauthenticated request can: public gists, and secret gists by id. If either variable is missing, fetches fall back to unauthenticated and the server logs a one-time warning. The credentials are never logged or returned; errors from a failed fetch carry only GitHub's status code.
+
+### Threat model
+
+- **The challenge is server-issued and bound to a secret.** Only the client that requested a challenge holds its secret, and the server stores only the secret's hash and compares it in constant time. Copying someone's challenge into your own gist, or finding theirs, gets you nothing without the secret.
+- **Gist ownership proves account ownership.** Only the owner of a GitHub account can create a gist under it, so a gist containing your challenge, owned by account X, proves you control X. The server records X's numeric id and login from GitHub's API response, never from the client.
+- **The verification gist is secret and short-lived.** It's created unlisted, holds nothing but the challenge, and the client deletes it once done.
+- **Codes are single use and short-lived.** Challenges expire after 10 minutes and verify once; publish codes expire 5 minutes after verification and publish once. Each state change is a single conditional `UPDATE` (status and expiry checked in SQL), so concurrent requests can't reuse one. Secrets and codes are 256-bit random values and only their hashes are stored. They may appear in an agent transcript; their short lifetime and single use bound the exposure.
+- **You can only publish as yourself.** A publish code can only publish a blob whose `login` is the verified owner's login, stored under that account's id, at that account's current login's URL.
+- **Not covered:** someone who already controls your GitHub account (or your machine while a code is live) can publish as you, and the in-memory rate limits don't coordinate across processes.
 
 ## Environment variables
 
@@ -18,10 +76,12 @@ Only public gists are supported — the gist is fetched unauthenticated, so GitH
 
 | Var | Purpose |
 |---|---|
-| `GITHUB_CLIENT_ID` | GitHub OAuth App client ID |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
+| `GITHUB_CLIENT_ID` | GitHub OAuth App client ID. Also used, with the secret, to authenticate gist fetches (see [GitHub API rate limits](#github-api-rate-limits)) |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret. Without it (or the ID), gist fetches are unauthenticated: 60 requests/hour per IP |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
+| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
+| `TRUST_PROXY` | optional. Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) setting, e.g. `1` for one reverse proxy in front of the app. When unset (the default), `X-Forwarded-For` is ignored and `req.ip` is the connecting address, so behind a proxy every client shares one rate-limit bucket. Set it only to match the proxies actually in front of the app: trusting more hops than exist lets clients pick their own IP by sending `X-Forwarded-For` |
 
 Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
 
@@ -34,7 +94,7 @@ Create an OAuth App at https://github.com/settings/developers with:
 - **Homepage URL**: `https://wr4pped.dev`
 - **Authorization callback URL**: must match `GITHUB_CALLBACK_URL` exactly (e.g. `https://wr4pped.dev/auth/github/callback`)
 
-No scopes are requested — login is for identity only (GitHub login/avatar), since gists are fetched unauthenticated.
+No scopes are requested — login is for identity only (GitHub login/avatar). Gists are fetched with the app's own client credentials, which need no scopes and allow public data reads only (public gists, and secret gists by id).
 
 ## Local development
 
@@ -74,8 +134,10 @@ Each published page is tagged with a `kind` (the gist blob's `kind` field, defau
 1. Add `templates/<newkind>/*.html` theme files (each with a `<script id="wrapped-data">__DATA__</script>` placeholder, matching the skill's existing Artifact-publishing template convention).
 2. Add a schema for that kind to `src/blob-schema.js`. Publishing and rendering both reject blobs that don't match it. Because templates write blob values into the page with `innerHTML`, keep the blob free of text: use numbers, timestamps and enum IDs, map them to labels in the template, and give any string that must remain a strict format with no markup characters.
 3. Keep templates free of inline event handlers (`onclick=` and so on) and outside scripts or images: `/w/` pages are served with a nonce-based Content-Security-Policy that blocks them.
+4. Add an entry to `src/github.js`'s `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
+5. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow. Those pages get the same CSP.
 
-No other code changes are needed — theme selection and rendering are already kind-agnostic.
+The dashboard's paste-a-gist flow (`/w/<slug>`) and the recent-wraps ticker are already kind-agnostic and need no changes.
 
 ## Deploying
 

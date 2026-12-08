@@ -10,7 +10,7 @@ See `README.md` for the full flow, environment variables, and local dev setup.
 
 ## Stack
 
-Plain Express (no frontend framework), MySQL via `mysql2` (GoDaddy Node.js Hosting managed MySQL in production), GitHub OAuth for identity only (no scopes requested — gists are fetched unauthenticated, public-only by design).
+Plain Express (no frontend framework), MySQL via `mysql2` (GoDaddy Node.js Hosting managed MySQL in production), GitHub OAuth for identity only (no scopes requested — gists are fetched with the OAuth app's client credentials, for public data reads only (public gists, and secret gists by id); no user scopes).
 
 ## Branches
 

@@ -10,6 +10,8 @@
 //   one exception is methodologyNotes: free-text caveats that every template
 //   writes with textContent, so they may say things like "PRs > 500 lines".
 //   A template that ever renders them with innerHTML must escape them first.
+// - strings that templates put inside quoted HTML attributes (weekday names)
+//   must also be free of quotes and "&".
 // Unknown fields are allowed because the skill's schema grows over time.
 
 const MAX_STRING = 1000;
@@ -24,6 +26,9 @@ const TEXT_ONLY = /^methodologyNotes\[\d+\]$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const MONTH = /^\d{4}-\d{2}$/;
+// Strings templates place inside a quoted HTML attribute (weekday names go into
+// title="..."), so they also must not contain quotes or "&".
+const ATTR_SAFE = /^[^"'&<>]*$/;
 
 class BlobError extends Error {}
 
@@ -90,7 +95,13 @@ const GITHUB_BLOB = t.object(
     languages: t.array(named({ weight: t.number() })),
     languagesByLines: t.array(named({ linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() })),
     topLanguageByLines: named({ linesAdded: t.number(), linesRemoved: t.number() }),
-    weekdayDistribution: t.array(named({ count: t.int(), share: t.number() })),
+    weekdayDistribution: t.array(
+      t.object({
+        name: t.string({ max: 100, pattern: ATTR_SAFE, label: 'free of quotes, "&", "<" and ">"' }),
+        count: t.int(),
+        share: t.number(),
+      })
+    ),
   },
   { required: ['login', 'year', 'totals'] }
 );

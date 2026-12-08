@@ -97,6 +97,9 @@ const PUBLISH_CODE_TTL_SECONDS = 300;
 // GitHub fetches one challenge may trigger. Each verify that gets past the secret check
 // spends one before the fetch, so a challenge allows at most this many failed verifies.
 const MAX_VERIFY_ATTEMPTS = 5;
+// Tries at the publish transaction when it hits a deadlock or duplicate key before giving up
+// with 409 conflict.
+const PUBLISH_TX_ATTEMPTS = 3;
 // 32 random bytes, hex-encoded: the format of every challenge, secret and publish code.
 const TOKEN_RE = /^[a-f0-9]{64}$/;
 
@@ -277,8 +280,9 @@ router.post(
     const year = Number(blob.year);
     const dataJson = JSON.stringify(blob);
 
-    const connection = await pool.getConnection();
-    try {
+    // One attempt at the whole publish, as a transaction. Returns null if the code turned out
+    // to be already consumed, else whether an existing wrap was updated.
+    const attemptPublish = async (connection) => {
       await connection.beginTransaction();
 
       // Consume the code inside the transaction: a concurrent publish with the same code
@@ -290,7 +294,7 @@ router.post(
       );
       if (consumed.affectedRows !== 1) {
         await connection.rollback();
-        return invalidCode();
+        return null;
       }
 
       const [[existing]] = await connection.query(
@@ -337,21 +341,38 @@ router.post(
       );
 
       await connection.commit();
+      return { updated: Boolean(existing) };
+    };
+
+    const connection = await pool.getConnection();
+    try {
+      let outcome;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          outcome = await attemptPublish(connection);
+          break;
+        } catch (err) {
+          await connection.rollback().catch(() => {});
+          // SELECT ... FOR UPDATE on a missing row takes a gap lock, so two first-time
+          // publishes (even for different accounts) can deadlock at their INSERTs, and two
+          // for the same account/year can hit a duplicate key. Both roll back cleanly with
+          // the code unconsumed, so retry the whole transaction a couple of times here.
+          const retryable = err && ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(err.code);
+          if (retryable && attempt < PUBLISH_TX_ATTEMPTS) continue;
+          // Still colliding (or a lock wait timed out): the loser can just retry.
+          if (err && ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(err.code)) {
+            return apiError(res, 409, 'conflict', 'Another publish for this wrap happened at the same moment; try again.');
+          }
+          throw err;
+        }
+      }
+      if (!outcome) return invalidCode();
 
       res.json({
         url: publicUrl(`/${encodeURIComponent(login)}/${kindCodeFor(kind)}/${year}`),
         importedAt: new Date().toISOString(),
-        updated: Boolean(existing),
+        updated: outcome.updated,
       });
-    } catch (err) {
-      await connection.rollback().catch(() => {});
-      // Two publishes for the same account/year raced (a duplicate insert, or InnoDB killing
-      // one of two transactions whose gap locks from SELECT ... FOR UPDATE on a missing row
-      // collided); the loser was rolled back with its code unconsumed and can just retry.
-      if (err && ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(err.code)) {
-        return apiError(res, 409, 'conflict', 'Another publish for this wrap happened at the same moment; try again.');
-      }
-      throw err;
     } finally {
       connection.release();
     }

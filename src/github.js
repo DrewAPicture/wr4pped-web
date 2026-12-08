@@ -41,10 +41,13 @@ async function fetchGithubUser(accessToken) {
 
 function extractGistId(input) {
   const trimmed = input.trim();
-  const urlMatch = trimmed.match(/gist\.github\.com\/[^/]+\/([a-f0-9]+)/i);
+  // A path segment counts as the id only if all of it is hex (up to "/", "?", "#", "." or the
+  // end), so ".../<id>/archive/..." or ".../<id>/raw/..." never yields a fragment like "a".
+  const urlMatch = trimmed.match(/gist\.github\.com\/[^/?#]+\/([a-f0-9]+)(?=[/?#.]|$)/i);
   if (urlMatch) return urlMatch[1];
-  // The gist's html_url (what `gh gist create` prints) has no username: gist.github.com/<id>.
-  const bareUrlMatch = trimmed.match(/gist\.github\.com\/([a-f0-9]{20,})\/?(?:[?#].*)?$/i);
+  // The gist's html_url (what `gh gist create` prints) has no username: gist.github.com/<id>,
+  // possibly followed by a path such as /raw/... .
+  const bareUrlMatch = trimmed.match(/gist\.github\.com\/([a-f0-9]{20,})(?=[/?#.]|$)/i);
   if (bareUrlMatch) return bareUrlMatch[1];
   const idMatch = trimmed.match(/^[a-f0-9]{20,}$/i);
   if (idMatch) return trimmed;

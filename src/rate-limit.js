@@ -10,16 +10,16 @@ const net = require('net');
 
 const MAX_TRACKED_KEYS = 10000;
 
-// The bucket a client address counts against. A single IPv6 host typically controls a whole
-// /64, so IPv6 clients share one bucket per /64 rather than getting billions of fresh ones.
-// IPv4 (including IPv4-mapped IPv6, "::ffff:1.2.3.4") keys on the full address.
-function clientKey(ip) {
-  if (!ip) return 'unknown';
-  const addr = String(ip).split('%')[0]; // drop any zone id
-  if (!net.isIPv6(addr)) return addr;
-  const mapped = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-  if (mapped) return mapped[1];
-  const [head, tail] = addr.split('::');
+// Expands a valid IPv6 address to its eight 16-bit groups, as numbers. An embedded dotted
+// IPv4 tail ("::ffff:1.2.3.4") counts as the last two groups.
+function ipv6Groups(addr) {
+  let text = addr;
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const [a, b, c, d] = dotted[2].split('.').map(Number);
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = text.split('::');
   const headGroups = head ? head.split(':') : [];
   let groups = headGroups;
   if (tail !== undefined) {
@@ -27,7 +27,27 @@ function clientKey(ip) {
     const fill = Math.max(0, 8 - headGroups.length - tailGroups.length);
     groups = [...headGroups, ...Array(fill).fill('0'), ...tailGroups];
   }
-  return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':')}::/64`;
+  return groups.map((g) => parseInt(g, 16) || 0);
+}
+
+// The bucket a client address counts against. A single IPv6 host typically controls a whole
+// /64, so IPv6 clients share one bucket per /64 rather than getting billions of fresh ones.
+// IPv4, and IPv4 written as IPv6 (mapped "::ffff:1.2.3.4" or "::ffff:102:304", or the
+// deprecated compatible "::1.2.3.4"), keys on the full IPv4 address.
+function clientKey(ip) {
+  if (!ip) return 'unknown';
+  const addr = String(ip).split('%')[0]; // drop any zone id
+  if (!net.isIPv6(addr)) return addr;
+  const g = ipv6Groups(addr);
+  const zeroPrefix = g.slice(0, 5).every((x) => x === 0);
+  const mapped = zeroPrefix && g[5] === 0xffff;
+  // "::" and "::1" also have six zero groups; only treat it as IPv4-compatible when it
+  // actually holds an IPv4 address (dotted form, or a non-zero upper half).
+  const compatible = zeroPrefix && g[5] === 0 && (/\./.test(addr) || g[6] !== 0);
+  if (mapped || compatible) {
+    return [g[6] >> 8, g[6] & 0xff, g[7] >> 8, g[7] & 0xff].join('.');
+  }
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
 }
 
 function createRateLimiter({ windowMs, max, now = Date.now }) {

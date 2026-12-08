@@ -11,14 +11,14 @@ The loop is for PRs into `main` only. Release PRs (`release/x.x.y` into `prod`) 
 
 ## Steps
 
-1. **Start from a working PR.** This repo has no test suite, linter or CI on PRs, so the fast checks are manual. Before pushing, run `npm ci` if dependencies changed, then `node --check` on every changed `.js` file (`server.js`, `src/**`, `public/*.js`). If routes, templates or `server.js` changed, start the app (`npm start`, with the env vars from `README.md` > "Local development") and hit the changed pages or endpoints with `curl`. When MySQL or GitHub OAuth isn't available, say which paths couldn't be exercised instead of skipping silently.
+1. **Start from a working PR.** This repo has no test suite, linter or CI on PRs, so the fast checks are manual. Before pushing, run `npm ci` if dependencies changed, then `node --check` on every changed `.js` file (`server.js`, `src/**`, `public/*.js`). If routes, templates or `server.js` changed, start the app (`npm start`, with the env vars from `README.md` > "Local development") and hit the changed pages or endpoints with `curl`. The app needs a reachable MySQL to start at all: `server.js` exits if `initSchema()` fails, so without MySQL no route can be curled and only `node --check` is possible. Without GitHub OAuth credentials, the login flow and anything behind `requireAuth` can't be exercised. Say which checks couldn't run instead of skipping silently.
 2. **Each round runs in a subagent.** Give it the PR number, the branch, what the PR does and these rules. It runs the `code-review` skill at level `high` on the diff against `main`.
 3. **The same subagent fixes every critical or important finding.** It checks that each one is real, fixes it, re-runs the checks from step 1 on what it touched, then commits and pushes to the PR branch. It reports the findings and the fixes, lists the nits and optional findings without fixing them, and gives the pushed SHA, or says nothing changed.
 4. **Start a new round on the new head.** The loop ends when a round on the final commit finds nothing critical or important. A round that pushed fixes never counts as the clean round.
 5. **Security-sensitive PRs also get one `security-review` pass.** That means PRs touching GitHub OAuth or sessions (`src/routes/auth.js`, `src/session.js`, JWT or cookie handling), gist fetching (`src/github.js`), rendering gist JSON into theme templates (`src/routes/public.js`, `templates/`), SQL in `src/db.js` or `src/routes/api.js`, or anything that reads secrets from env. Real findings from it get fixed the same way.
 6. **Stop after 8 rounds.** If round 8 still finds important issues, stop and ask Drew, with the open findings.
 7. **Bring the final head up to date.** If `main` has moved, merge it into the branch first and re-run the step 1 checks. Never rebase or force-push. The final head is the clean commit, or the merge of `main` right after it.
-8. **Squash-merge the PR into `main`**, matching the repo's history. Then tell Drew the number of rounds, the important fixes in plain words, and any nits left open.
+8. **Squash-merge the PR into `main`**, matching the repo's history. If GitHub refuses the merge (for example, a required review on `main`), stop and ask Drew. Never use `gh pr merge --admin` or otherwise bypass branch protection without his explicit OK. Then tell Drew the number of rounds, the important fixes in plain words, and any nits left open.
 
 ## Stop and ask Drew
 
@@ -26,7 +26,7 @@ The loop is for PRs into `main` only. Release PRs (`release/x.x.y` into `prod`) 
 - **A fix that would change product behaviour**, such as what gets published, who can see a `/w/<slug>` page, the OAuth scopes requested, or how gist data is fetched or stored. Put the choice to Drew instead of deciding.
 - **Release and deploy config.** Any edit to `.github/workflows/release-finalize.yml`, `.claude/skills/generate-release/`, the `version` in `package.json`, or the `prod` branch needs Drew's explicit OK, even mid-loop.
 - **The data blob contract.** `validateWrappedBlob` in `src/github.js` and the `templates/<kind>/` files must accept the JSON the wr4pped skills write. A change that would reject blobs the skills produce today, or need a new field from them, needs Drew's OK and a matching PR in the wr4pped repo.
-- **Schema changes.** Any change to the MySQL tables in `src/db.js` that existing production data would need migrating for.
+- **Schema changes.** Any change to the `CREATE TABLE` statements in `src/db.js`, however small. `initSchema` only runs `CREATE TABLE IF NOT EXISTS` and there are no migrations, so an edit never reaches the existing production tables. A new column or index works locally on a fresh database and breaks in production. Bring Drew the change with a migration plan.
 
 ## Releases and deploys
 

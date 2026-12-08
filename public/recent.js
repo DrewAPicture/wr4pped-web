@@ -1,4 +1,11 @@
 const tickerEl = document.getElementById('recent-ticker');
+const recentSection = tickerEl.closest('.recent');
+
+// Hide the whole "Recently published" section when there's nothing to show.
+function hideRecent() {
+  if (recentSection) recentSection.hidden = true;
+  else tickerEl.replaceChildren();
+}
 
 // Only follow same-origin or http(s) links from the feed, never e.g. javascript: URLs.
 function safeHref(url) {
@@ -45,12 +52,10 @@ async function loadRecent() {
     if (tiles.length) {
       tickerEl.replaceChildren(...tiles);
     } else {
-      const empty = document.createElement('p');
-      empty.textContent = 'Nothing published yet.';
-      tickerEl.replaceChildren(empty);
+      hideRecent();
     }
   } catch {
-    tickerEl.replaceChildren();
+    hideRecent();
   }
 }
 

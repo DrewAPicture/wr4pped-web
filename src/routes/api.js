@@ -287,7 +287,12 @@ router.post(
       if (existing) {
         profileId = existing.id;
         await connection.query('UPDATE wrap_profiles SET login = ?, updated_at = NOW() WHERE id = ?', [login, profileId]);
-        await connection.query('UPDATE github_wrap_data SET data = ? WHERE wrap_profile_id = ?', [dataJson, profileId]);
+        // Upsert, so a profile whose data row is somehow missing gets one rather than
+        // reporting success while the page 404s.
+        await connection.query(
+          'INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)',
+          [profileId, dataJson]
+        );
       } else {
         const themes = themesForKind(kind);
         const theme = themes[crypto.randomInt(themes.length)];

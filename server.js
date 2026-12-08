@@ -17,8 +17,14 @@ const port = process.env.PORT || 3000;
 // count ("1") or any other value Express's "trust proxy" setting accepts ("loopback", a
 // subnet list). Unset means X-Forwarded-For is ignored, since clients can forge it.
 if (process.env.TRUST_PROXY) {
-  const trust = process.env.TRUST_PROXY;
-  app.set('trust proxy', /^\d+$/.test(trust) ? Number(trust) : trust);
+  const trust = process.env.TRUST_PROXY.trim();
+  const lower = trust.toLowerCase();
+  // Express compiles any other string as an address/subnet list, so "true"/"false" must be
+  // passed as booleans or it throws "invalid IP address" at startup.
+  app.set(
+    'trust proxy',
+    /^\d+$/.test(trust) ? Number(trust) : lower === 'true' ? true : lower === 'false' ? false : trust
+  );
 }
 
 // POST /api/wraps carries the whole data blob, so only that route gets a larger body limit.

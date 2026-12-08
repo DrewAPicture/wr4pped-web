@@ -8,6 +8,12 @@ function setStatus(message, kind) {
   statusEl.className = kind || '';
 }
 
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[c]);
+}
+
 function renderPages(pages) {
   if (pages.length === 0) {
     pagesEl.innerHTML = '<p style="color:#9bb89b;">Nothing published yet.</p>';
@@ -16,12 +22,12 @@ function renderPages(pages) {
   pagesEl.innerHTML = pages
     .map(
       (p) => `
-      <div class="card page-row" data-id="${p.id}">
+      <div class="card page-row" data-id="${esc(p.id)}">
         <div>
-          <a href="/w/${p.slug}" target="_blank">/w/${p.slug}</a>
-          <div style="color:#9bb89b;font-size:0.85rem;">${p.kind} &middot; ${p.theme}</div>
+          <a href="/w/${esc(encodeURIComponent(p.slug))}" target="_blank" rel="noopener">/w/${esc(p.slug)}</a>
+          <div style="color:#9bb89b;font-size:0.85rem;">${esc(p.kind)} &middot; ${esc(p.theme)}</div>
         </div>
-        <button class="btn danger" data-delete="${p.id}" style="padding:6px 12px;">Unpublish</button>
+        <button class="btn danger" data-delete="${esc(p.id)}" style="padding:6px 12px;">Unpublish</button>
       </div>`
     )
     .join('');

@@ -7,7 +7,7 @@ There are two ways to publish:
 **Manual, from a browser:**
 
 1. Generate a data blob with a [wr4pped](https://github.com/DrewAPicture/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
-2. Paste that JSON into a **public** GitHub Gist.
+2. Paste that JSON into a **public** GitHub Gist as a single file whose name ends in `.json` (for example `wrapped.json`). GitHub names a file left unnamed `gistfile1.txt`, which can't be published.
 3. Log in to wr4pped.dev with GitHub.
 4. Paste the gist URL/ID into the dashboard's publish form.
 5. Get back a public link (`/w/<slug>`) anyone can open — no login required.
@@ -87,8 +87,10 @@ Use a separate GitHub OAuth App (or the same one with an added callback URL) poi
 Each published page is tagged with a `kind` (the gist blob's `kind` field, defaulting to `"github"`). Templates live under `templates/<kind>/*.html`. To support a new skill's output:
 
 1. Add `templates/<newkind>/*.html` theme files (each with a `<script id="wrapped-data">__DATA__</script>` placeholder, matching the skill's existing Artifact-publishing template convention).
-2. Update `src/github.js`'s `validateWrappedBlob` to validate that kind's required fields, and add an entry to `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
-3. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow.
+2. Add a schema for that kind to `src/blob-schema.js`. Publishing and rendering both reject blobs that don't match it. Because templates write blob values into the page with `innerHTML`, strings may not contain `<` or `>` (except fields a template only writes as text, listed in the schema's header comment), and any value a template puts inside an HTML attribute must also be free of quotes and `&`.
+3. Keep templates free of inline event handlers (`onclick=` and so on) and outside scripts or images: `/w/` pages are served with a nonce-based Content-Security-Policy that blocks them.
+4. Add an entry to `src/github.js`'s `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
+5. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow. Those pages get the same CSP.
 
 The dashboard's older paste-a-gist flow (`/w/<slug>`) and the recent-wraps ticker are already kind-agnostic and need no changes.
 

@@ -31,8 +31,11 @@ const t = {
   bool: () => ({ type: 'boolean' }),
   object: (fields, opts = {}) => ({ type: 'object', fields, ...opts }),
   array: (items) => ({ type: 'array', items }),
-  numberMap: () => ({ type: 'object', values: { type: 'number' } }),
 };
+
+// An object whose known keys must be numbers. Unknown keys only get the generic
+// rules, like unknown fields anywhere else.
+const numbers = (keys) => t.object(Object.fromEntries(keys.map((k) => [k, t.number()])));
 
 const date = () => t.string({ pattern: DATE, label: 'a YYYY-MM-DD date' });
 const datetime = () => t.string({ pattern: DATETIME, label: 'an ISO 8601 timestamp' });
@@ -48,9 +51,17 @@ const GITHUB_BLOB = t.object(
     year: t.int({ min: 2008, max: 2100 }),
     generatedAt: datetime(),
     isWorkProfile: t.bool(),
-    totals: t.numberMap(),
-    averages: t.numberMap(),
-    aiCoAuthorship: t.numberMap(),
+    totals: numbers([
+      'contributions', 'commits', 'linesAdded', 'linesRemoved', 'netLines', 'pullRequestsOpened',
+      'issuesOpened', 'reviewsGiven', 'activeDays', 'activeWeeks', 'distinctRepos', 'distinctLanguages',
+      'followers', 'distinctOrgs', 'newReposCreated', 'comments', 'reposForked', 'mergeCommits',
+      'directCommits', 'coAuthoredCommits',
+    ]),
+    averages: numbers([
+      'contributionsPerWeekAll', 'contributionsPerWeekActive', 'avgCommitSize', 'deletionRatio',
+      'reviewToPrRatio', 'mergeRatio', 'codeVelocity',
+    ]),
+    aiCoAuthorship: numbers(['individual', 'claude', 'cursor', 'codex']),
     topCoAuthor: coAuthor(),
     coAuthors: t.array(coAuthor()),
     streaks: t.object({ longest: span(), longestGap: span(), streakAtYearEnd: t.int() }),
@@ -61,8 +72,12 @@ const GITHUB_BLOB = t.object(
     }),
     firstCommit: t.object({ date: datetime() }),
     lastCommit: t.object({ date: datetime() }),
-    biggestCommit: t.numberMap(),
-    badges: { type: 'object', values: t.object({ id: shortText(40), bucket: shortText(40) }) },
+    biggestCommit: numbers(['additions', 'deletions', 'total']),
+    badges: t.object({
+      workLifeBalance: t.object({ id: shortText(40), weekendRatio: t.number() }),
+      schedule: t.object({ id: shortText(40), bucket: shortText(40), share: t.number() }),
+      polyglot: t.object({ id: shortText(40), languageCount: t.int() }),
+    }),
     calendar: t.array(t.object({ date: date(), count: t.int(), weekday: t.int({ min: 0, max: 6 }) })),
     methodologyNotes: t.array(shortText(MAX_STRING)),
     languages: t.array(named({ weight: t.number() })),
@@ -129,9 +144,6 @@ function checkSpec(value, spec, path) {
         for (const [key, sub] of Object.entries(spec.fields)) {
           checkSpec(value[key], sub, path ? `${path}.${key}` : key);
         }
-      }
-      if (spec.values) {
-        for (const [key, v] of Object.entries(value)) checkSpec(v, spec.values, path ? `${path}.${key}` : key);
       }
       break;
     default:

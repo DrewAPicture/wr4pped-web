@@ -62,7 +62,7 @@ function extractJsonFile(gist) {
   const jsonFiles = Object.values(gist.files || {}).filter((f) =>
     f.filename.toLowerCase().endsWith('.json')
   );
-  if (jsonFiles.length === 0) throw new Error('Gist has no .json file');
+  if (jsonFiles.length === 0) throw new Error('Gist has no .json file. Name the gist file something like wrapped.json');
   if (jsonFiles.length > 1) throw new Error('Gist must contain exactly one .json file');
   const [jsonFile] = jsonFiles;
   // The gists API truncates large files; a truncated file isn't the real data.

@@ -5,7 +5,7 @@ Hosts and renders publicly-accessible, wr4pped-style yearly recap dashboards.
 Flow:
 
 1. Generate a data blob with a [wr4pped](https://github.com/DrewAPicture/wr4pped) Claude Code skill (e.g. `/wr4pped:github`).
-2. Paste that JSON into a **public** GitHub Gist.
+2. Paste that JSON into a **public** GitHub Gist as a single file whose name ends in `.json` (for example `wrapped.json`). GitHub names a file left unnamed `gistfile1.txt`, which can't be published.
 3. Log in to wr4pped.dev with GitHub.
 4. Paste the gist URL/ID into the dashboard's publish form.
 5. Get back a public link (`/w/<slug>`) anyone can open — no login required.

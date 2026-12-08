@@ -341,12 +341,30 @@ body{
 <script>
 // wr4pped:normalize:start
 // Turns a schemaVersion 2 data blob (numbers, timestamps and enum IDs only)
-// into the field shape the theme templates render. Every label below is
-// hardcoded here, so nothing the blob carries is ever written into the page as
-// text. v1 blobs pass through unchanged.
+// into the field shape the theme templates render. Badge labels, day names and
+// methodology notes are hardcoded here. The only blob strings that reach the
+// page are the login and language names, which the server checks against
+// strict formats before rendering. v1 blobs pass through unchanged.
 // Canonical copy: wr4pped-web scripts/wr4pped-normalize.js. Run
 // `node scripts/sync-normalize.js` to copy it into every template, and keep the
 // wr4pped skill's templates identical.
+// The IANA zone a blob's times are shown in, or UTC when the blob has none or
+// this browser doesn't know it.
+function wr4ppedZone(name) {
+  if (!name) return 'UTC';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: name }); return name; } catch (e) { return 'UTC'; }
+}
+// "Jan 5, 2026 11:12 AM" for an ISO timestamp, in `zone` (the blob's time
+// zone) when given, else in the viewer's own zone, as v1 pages always were.
+function wr4ppedFormatDateTime(iso, zone) {
+  if (!iso) return '—';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  var opts = zone ? { timeZone: wr4ppedZone(zone) } : {};
+  function o(extra) { var r = {}; for (var k in opts) r[k] = opts[k]; for (var j in extra) r[j] = extra[j]; return r; }
+  return d.toLocaleDateString('en-US', o({ month: 'short', day: 'numeric', year: 'numeric' })) + ' ' +
+    d.toLocaleTimeString('en-US', o({ hour: 'numeric', minute: '2-digit' }));
+}
 function wr4ppedNormalize(raw) {
   if (!raw || raw.schemaVersion !== 2) return raw;
   var WLB = {
@@ -370,7 +388,7 @@ function wr4ppedNormalize(raw) {
     'AI co-authorship (Individual/Claude/Cursor/Codex) is matched by name/email pattern on co-author trailers and may miss a tool if its trailer format changes; Individual means no AI-tool trailer was found, not that no one else co-authored the commit.'
   ];
   var year = raw.year;
-  var tz = raw.timeZone || 'UTC';
+  var tz = wr4ppedZone(raw.timeZone);
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   // Calendar days are indexes into the year (0 = Jan 1), so no time zone applies.
@@ -380,18 +398,21 @@ function wr4ppedNormalize(raw) {
     return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
   }
   function weekday(i) { return new Date(Date.UTC(year, 0, 1 + i)).getUTCDay(); }
-  // Unix seconds -> ISO 8601 in the blob's time zone, with its offset.
+  // Unix seconds -> ISO 8601 in the blob's time zone, with its offset. The
+  // offset is worked out from the local wall-clock parts rather than with
+  // timeZoneName: 'longOffset', which older browsers don't support.
   function localIso(ts) {
-    if (ts === null || ts === undefined) return null;
+    if (typeof ts !== 'number' || !isFinite(ts)) return null;
     var parts = {};
     new Intl.DateTimeFormat('en-US', {
       timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-      timeZoneName: 'longOffset'
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
     }).formatToParts(new Date(ts * 1000)).forEach(function (p) { parts[p.type] = p.value; });
-    var off = (parts.timeZoneName || 'GMT').replace('GMT', '') || 'Z';
-    return parts.year + '-' + parts.month + '-' + parts.day + 'T' +
-      parts.hour + ':' + parts.minute + ':' + parts.second + off;
+    var hour = parts.hour === '24' ? '00' : parts.hour;
+    var wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +hour, +parts.minute, +parts.second);
+    var mins = Math.round((wall - Math.floor(ts) * 1000) / 60000);
+    var off = mins === 0 ? 'Z' : (mins < 0 ? '-' : '+') + pad(Math.floor(Math.abs(mins) / 60)) + ':' + pad(Math.abs(mins) % 60);
+    return parts.year + '-' + parts.month + '-' + parts.day + 'T' + hour + ':' + parts.minute + ':' + parts.second + off;
   }
   function span(s) {
     if (!s) return { days: 0, startDate: null, endDate: null };
@@ -400,6 +421,7 @@ function wr4ppedNormalize(raw) {
 
   var out = {};
   Object.keys(raw).forEach(function (k) { out[k] = raw[k]; });
+  out.timeZone = tz;
   out.generatedAt = localIso(raw.generatedAt);
   out.calendar = (raw.calendar || []).map(function (c, i) { return { date: dayDate(i), count: c, weekday: weekday(i) }; });
   var wd = raw.weekdayCounts || [0, 0, 0, 0, 0, 0, 0];
@@ -433,7 +455,7 @@ function wr4ppedNormalize(raw) {
   out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
   var notes = NOTES.slice();
   var genDate = out.generatedAt ? out.generatedAt.slice(0, 10) : null;
-  if (genDate && genDate < year + '-12-31') {
+  if (genDate && genDate <= year + '-12-31') {
     notes.push("Streaks, gaps and the year's busiest-week figures are computed through " + genDate +
       ' (the generation date); the year was still in progress.');
   }
@@ -461,7 +483,7 @@ function wr4ppedNormalize(raw) {
     document.getElementById('boot-user').textContent = 'Signed in as ' + data.login;
     document.getElementById('boot-year').textContent = 'Building ' + data.year + ' summary...';
     document.getElementById('banner-sub').textContent = data.login + ' · ' + data.year;
-    document.getElementById('footer-session').innerHTML = 'Generated ' + data.generatedAt.slice(0,10) + ' via <a href="https://github.com/DrewAPicture/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a>';
+    document.getElementById('footer-session').innerHTML = 'Generated ' + (data.generatedAt || '').slice(0,10) + ' via <a href="https://github.com/DrewAPicture/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a>';
 
     // ---- badges ----
     var badgeGlyphs = { 'NIGHT OWL': '🦉', 'EARLY BIRD': '🐦', 'DAY BEE': '🐝' };
@@ -603,8 +625,7 @@ function wr4ppedNormalize(raw) {
     // ---- OVERVIEW tab ----
     var bookends = document.getElementById('bookends');
     function bookend(tag, dateStr){
-      var d = new Date(dateStr);
-      var dateFmt = d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+      var dateFmt = wr4ppedFormatDateTime(dateStr, data.timeZone);
       bookends.appendChild(el('<div class="bookend"><div class="tag">'+tag+'</div><div class="date">'+dateFmt+'</div></div>'));
     }
     bookend('First commit · ' + data.year, data.firstCommit.date);

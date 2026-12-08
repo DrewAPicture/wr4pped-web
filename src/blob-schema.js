@@ -129,9 +129,12 @@ const GITHUB_BLOB = t.object(
 
 // schemaVersion 2. Instants are Unix seconds; calendar days are indexes into
 // the year (0 = Jan 1); timeZone is the IANA zone the instants are shown in.
-const ts = () => t.int({ min: 0 });
+// Upper bound is 2100-01-01, the same ceiling as `year`.
+const ts = () => t.int({ min: 0, max: 4102444800 });
 const dayIndex = () => t.int({ min: 0, max: 365 });
 const span2 = () => t.object({ days: t.int({ min: 0, max: 366 }), start: dayIndex() }, { strict: true });
+// v2 lists may not hold null items: templates read every item.
+const list = (items, opts = {}) => t.array(items, { noNullItems: true, ...opts });
 const language = () => t.string({ pattern: LANGUAGE, label: 'a GitHub language name' });
 
 const GITHUB_BLOB_V2 = t.object(
@@ -176,17 +179,17 @@ const GITHUB_BLOB_V2 = t.object(
       },
       { strict: true }
     ),
-    calendar: t.array(t.int({ min: 0 }), { maxLength: 366 }),
-    weekdayCounts: t.array(t.int({ min: 0 }), { minLength: 7, maxLength: 7 }),
-    languages: t.array(t.object({ name: language(), weight: t.number() }, { strict: true })),
-    languagesByLines: t.array(
+    calendar: list(t.int({ min: 0 }), { maxLength: 366 }),
+    weekdayCounts: list(t.int({ min: 0 }), { minLength: 7, maxLength: 7 }),
+    languages: list(t.object({ name: language(), weight: t.number() }, { strict: true })),
+    languagesByLines: list(
       t.object(
         { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
         { strict: true }
       )
     ),
   },
-  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone'], strict: true }
+  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone', 'generatedAt'], strict: true }
 );
 
 function isPlainObject(v) {
@@ -263,7 +266,10 @@ function checkSpec(value, spec, path) {
       if (!Array.isArray(value)) fail(path, 'must be a list');
       if (spec.minLength !== undefined && value.length < spec.minLength) fail(path, `must have at least ${spec.minLength} items`);
       if (spec.maxLength !== undefined && value.length > spec.maxLength) fail(path, `must have at most ${spec.maxLength} items`);
-      value.forEach((v, i) => checkSpec(v, spec.items, `${path}[${i}]`));
+      value.forEach((v, i) => {
+        if (spec.noNullItems && (v === null || v === undefined)) fail(`${path}[${i}]`, 'must not be null');
+        checkSpec(v, spec.items, `${path}[${i}]`);
+      });
       break;
     case 'object':
       if (!isPlainObject(value)) fail(path, 'must be an object');
@@ -314,6 +320,12 @@ function checkV2Consistency(blob) {
     ['busiest.week.start', blob.busiest?.week?.start],
   ]) {
     if (typeof idx === 'number' && idx >= days) fail(path, `must be a day of ${blob.year} (0-${days - 1})`);
+  }
+  for (const name of ['longest', 'longestGap']) {
+    const s = blob.streaks?.[name];
+    if (typeof s?.start === 'number' && typeof s?.days === 'number' && s.start + s.days > days) {
+      fail(`streaks.${name}`, `must end within ${blob.year}`);
+    }
   }
 }
 

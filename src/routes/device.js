@@ -15,86 +15,146 @@ function generateUserCode() {
   return `${part()}-${part()}`;
 }
 
+function apiError(res, status, code, message) {
+  return res.status(status).json({ error: { code, message } });
+}
+
+function serverError(res, label, err) {
+  console.error(`Device flow ${label} failed:`, err);
+  if (!res.headersSent) apiError(res, 500, 'internal_error', 'Something went wrong. Please try again.');
+}
+
 router.post('/start', async (req, res) => {
-  const deviceCode = crypto.randomBytes(32).toString('hex');
-  const userCode = generateUserCode();
-  const expiresAt = new Date(Date.now() + CODE_TTL_MS);
+  try {
+    const deviceCode = crypto.randomBytes(32).toString('hex');
+    const ttlSeconds = CODE_TTL_MS / 1000;
 
-  await pool.query(
-    `INSERT INTO device_codes (device_code, user_code, status, expires_at)
-     VALUES (?, ?, 'pending', ?)`,
-    [deviceCode, userCode, expiresAt]
-  );
+    // Expired codes are never polled again; clear them out as new ones come in so the table
+    // doesn't grow without bound.
+    await pool.query('DELETE FROM device_codes WHERE expires_at < NOW() - INTERVAL 1 DAY');
 
-  res.json({
-    device_code: deviceCode,
-    user_code: userCode,
-    verification_uri: `${process.env.PUBLIC_BASE_URL || ''}/device`,
-    expires_in: CODE_TTL_MS / 1000,
-    interval: POLL_INTERVAL_SECONDS,
-  });
+    // Expiry is computed and compared in MySQL only (NOW()), so Node's and the DB session's
+    // timezones can't disagree about it. Retry on the (very unlikely) user_code collision.
+    let userCode;
+    for (let attempt = 0; ; attempt++) {
+      userCode = generateUserCode();
+      try {
+        await pool.query(
+          `INSERT INTO device_codes (device_code, user_code, status, expires_at)
+           VALUES (?, ?, 'pending', NOW() + INTERVAL ? SECOND)`,
+          [deviceCode, userCode, ttlSeconds]
+        );
+        break;
+      } catch (err) {
+        if (err.code !== 'ER_DUP_ENTRY' || attempt >= 4) throw err;
+      }
+    }
+
+    res.json({
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: `${process.env.PUBLIC_BASE_URL || ''}/device`,
+      expires_in: ttlSeconds,
+      interval: POLL_INTERVAL_SECONDS,
+    });
+  } catch (err) {
+    serverError(res, 'start', err);
+  }
 });
 
 router.post('/approve', requireAuth, async (req, res) => {
   const { user_code } = req.body || {};
-  if (!user_code) {
-    return res.status(400).json({ error: { code: 'invalid_request', message: 'Missing "user_code"' } });
+  if (typeof user_code !== 'string' || !user_code.trim()) {
+    return apiError(res, 400, 'invalid_request', 'Missing "user_code"');
   }
 
-  const [result] = await pool.query(
-    `UPDATE device_codes SET status = 'approved', user_id = ?
-     WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
-    [req.user.userId, user_code]
-  );
-  if (result.affectedRows === 0) {
-    return res.status(404).json({ error: { code: 'invalid_user_code', message: 'That code is unknown, expired, or already used.' } });
+  try {
+    const [result] = await pool.query(
+      `UPDATE device_codes SET status = 'approved', user_id = ?
+       WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
+      [req.user.userId, user_code.trim()]
+    );
+    if (result.affectedRows === 0) {
+      return apiError(res, 404, 'invalid_user_code', 'That code is unknown, expired, or already used.');
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    serverError(res, 'approve', err);
   }
-  res.json({ ok: true });
 });
 
+// Anyone holding the user code could equally just not approve it, so denying only needs a
+// signed-in user and a still-live pending code.
 router.post('/deny', requireAuth, async (req, res) => {
   const { user_code } = req.body || {};
-  if (!user_code) {
-    return res.status(400).json({ error: { code: 'invalid_request', message: 'Missing "user_code"' } });
+  if (typeof user_code !== 'string' || !user_code.trim()) {
+    return apiError(res, 400, 'invalid_request', 'Missing "user_code"');
   }
 
-  await pool.query(
-    `UPDATE device_codes SET status = 'denied'
-     WHERE user_code = ? AND status = 'pending'`,
-    [user_code]
-  );
-  res.json({ ok: true });
+  try {
+    const [result] = await pool.query(
+      `UPDATE device_codes SET status = 'denied'
+       WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
+      [user_code.trim()]
+    );
+    if (result.affectedRows === 0) {
+      return apiError(res, 404, 'invalid_user_code', 'That code is unknown, expired, or already used.');
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    serverError(res, 'deny', err);
+  }
 });
 
 router.post('/poll', async (req, res) => {
   const { device_code } = req.body || {};
-  if (!device_code) {
-    return res.status(400).json({ error: { code: 'invalid_request', message: 'Missing "device_code"' } });
+  if (typeof device_code !== 'string' || !device_code) {
+    return apiError(res, 400, 'invalid_request', 'Missing "device_code"');
   }
 
-  const [[row]] = await pool.query('SELECT * FROM device_codes WHERE device_code = ?', [device_code]);
-  if (!row) {
-    return res.status(404).json({ error: { code: 'invalid_device_code', message: 'Device code not recognized.' } });
-  }
+  try {
+    const [[row]] = await pool.query(
+      'SELECT status, user_id, expires_at <= NOW() AS is_expired FROM device_codes WHERE device_code = ?',
+      [device_code]
+    );
+    if (!row) {
+      return apiError(res, 404, 'invalid_device_code', 'Device code not recognized.');
+    }
 
-  if (row.status === 'pending' && row.expires_at <= new Date()) {
-    await pool.query(`UPDATE device_codes SET status = 'expired' WHERE device_code = ?`, [device_code]);
-    return res.json({ status: 'expired' });
-  }
+    // An approval also lapses once the code expires, so a token can't be collected from it later.
+    if ((row.status === 'pending' || row.status === 'approved') && row.is_expired) {
+      await pool.query(`UPDATE device_codes SET status = 'expired' WHERE device_code = ? AND status IN ('pending', 'approved')`, [
+        device_code,
+      ]);
+      return res.json({ status: 'expired' });
+    }
 
-  if (row.status === 'pending') {
-    return res.json({ status: 'pending' });
-  }
+    if (row.status === 'pending') {
+      return res.json({ status: 'pending' });
+    }
 
-  if (row.status === 'approved') {
-    const [[user]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [row.user_id]);
-    await pool.query('DELETE FROM device_codes WHERE device_code = ?', [device_code]);
-    const accessToken = issueSessionToken(user);
-    return res.json({ status: 'approved', access_token: accessToken, token_type: 'bearer', login: user.login });
-  }
+    if (row.status === 'approved') {
+      // Claim the approval atomically: of two overlapping polls, only the one whose DELETE
+      // removed the row gets a token.
+      const [del] = await pool.query(`DELETE FROM device_codes WHERE device_code = ? AND status = 'approved'`, [
+        device_code,
+      ]);
+      if (del.affectedRows !== 1) {
+        return apiError(res, 404, 'invalid_device_code', 'Device code not recognized.');
+      }
+      const [[user]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [row.user_id]);
+      if (!user) {
+        return res.json({ status: 'denied' });
+      }
+      const accessToken = issueSessionToken(user);
+      return res.json({ status: 'approved', access_token: accessToken, token_type: 'bearer', login: user.login });
+    }
 
-  // denied or already-expired
-  res.json({ status: row.status });
+    // denied or already-expired
+    res.json({ status: row.status });
+  } catch (err) {
+    serverError(res, 'poll', err);
+  }
 });
 
 module.exports = router;

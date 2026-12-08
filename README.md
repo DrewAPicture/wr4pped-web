@@ -24,10 +24,13 @@ Only public gists are supported either way — gists are fetched unauthenticated
 
 - `POST /api/auth/device/start` — mint a device code: `{}` → `{device_code, user_code, verification_uri, expires_in, interval}`.
 - `POST /api/auth/device/poll` — body `{device_code}` → `{status: "pending"|"approved"|"denied"|"expired", access_token?, token_type?, login?}`.
-- `POST /api/wraps` — header `Authorization: Bearer <access_token>`, body `{gistId, login, year}` → `{url, importedAt, updated}`.
+- `POST /api/auth/device/approve` / `POST /api/auth/device/deny` — used by the `/device` page with the browser session cookie; body `{user_code}` → `{ok: true}`, or `404 invalid_user_code` if the code is unknown, expired or already used.
+- `POST /api/wraps` — header `Authorization: Bearer <access_token>`, body `{gistId, login, year}` → `{url, importedAt, updated}`. `gistId` may be a gist ID or URL; `login` must be the token owner's own GitHub login (case-insensitive) and match the gist's `login`, and `year` must match the gist's `year`.
 - `GET /api/wraps/recent` — public, unauthenticated; powers the homepage ticker. `{wraps: [{login, year, url, importedAt}]}`.
 
-Errors use `{"error": {"code": "...", "message": "..."}}` with standard status codes (`401`, `404 gist_not_found`, `422 invalid_schema`, `429`).
+Device codes expire after 15 minutes; an access token is valid for 30 days and is handed out once per approval.
+
+Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`, `401 unauthorized` (missing, invalid or expired token, or the account no longer exists), `403 forbidden` (publishing for a login that isn't yours), `404 gist_not_found` / `invalid_device_code` / `invalid_user_code`, `422 invalid_schema` (bad blob, unsupported kind, or login/year mismatch), `500 internal_error`. There is no rate limiting yet.
 
 ## Environment variables
 

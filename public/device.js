@@ -27,7 +27,7 @@ async function submit(action) {
     return;
   }
 
-  const body = await res.json();
+  const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     setStatus(body.error?.message || 'Something went wrong.', 'error');
     return;

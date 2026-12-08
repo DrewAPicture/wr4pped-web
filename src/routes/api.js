@@ -86,46 +86,83 @@ router.delete('/pages/:id', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+function apiError(res, status, code, message) {
+  return res.status(status).json({ error: { code, message } });
+}
+
 // Skill-facing publish endpoint — bearer-token authenticated (device flow), keyed on
 // (kind, login, year) rather than the dashboard flow's (user_id, gist_id)/slug.
 router.post('/wraps', requireBearerAuth, async (req, res) => {
-  const { gistId, login, year } = req.body || {};
-  if (!gistId || !login || !year) {
-    return res.status(400).json({ error: { code: 'invalid_request', message: 'Missing "gistId", "login", or "year"' } });
+  const { gistId: gistInput, login, year } = req.body || {};
+  if (typeof gistInput !== 'string' || typeof login !== 'string' || year === undefined || year === null) {
+    return apiError(res, 400, 'invalid_request', 'Missing "gistId", "login", or "year"');
   }
-
-  let gistData;
+  if (!/^\d{4}$/.test(String(year))) {
+    return apiError(res, 400, 'invalid_request', '"year" must be a four-digit year');
+  }
+  let gistId;
   try {
-    gistData = await fetchGist(gistId);
+    gistId = extractGistId(gistInput);
   } catch (err) {
-    return res.status(404).json({ error: { code: 'gist_not_found', message: err.message } });
+    return apiError(res, 400, 'invalid_request', err.message);
+  }
+  if (gistId.length > 64) {
+    return apiError(res, 400, 'invalid_request', '"gistId" is too long');
   }
 
-  let blob;
-  let kind;
+  let connection;
   try {
-    blob = extractJsonFile(gistData);
-    kind = validateWrappedBlob(blob);
-  } catch (err) {
-    return res.status(422).json({ error: { code: 'invalid_schema', message: err.message } });
-  }
+    // The token's login is a snapshot from when it was issued; check the current account row
+    // so a deleted account or a GitHub rename can't keep publishing under the old name.
+    const [[account]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [req.user.userId]);
+    if (!account) {
+      return apiError(res, 401, 'unauthorized', 'Account for this access token no longer exists');
+    }
+    if (account.login.toLowerCase() !== login.toLowerCase()) {
+      return apiError(res, 403, 'forbidden', `You can only publish wraps for your own login (${account.login}).`);
+    }
 
-  if (blob.login !== login || String(blob.year) !== String(year)) {
-    return res.status(422).json({
-      error: {
-        code: 'invalid_schema',
-        message: `Gist content (login=${blob.login}, year=${blob.year}) does not match the requested login/year.`,
-      },
-    });
-  }
+    let gistData;
+    try {
+      gistData = await fetchGist(gistId);
+    } catch (err) {
+      return apiError(res, 404, 'gist_not_found', err.message);
+    }
 
-  const connection = await pool.getConnection();
-  try {
+    let blob;
+    let kind;
+    try {
+      blob = extractJsonFile(gistData);
+      kind = validateWrappedBlob(blob);
+    } catch (err) {
+      return apiError(res, 422, 'invalid_schema', err.message);
+    }
+
+    // Only kinds with a payload table and a route are publishable this way.
+    if (kind !== 'github') {
+      return apiError(res, 422, 'invalid_schema', `Kind "${kind}" can't be published via /api/wraps.`);
+    }
+
+    if (typeof blob.login !== 'string' || blob.login.toLowerCase() !== login.toLowerCase() || String(blob.year) !== String(year)) {
+      return apiError(
+        res,
+        422,
+        'invalid_schema',
+        `Gist content (login=${blob.login}, year=${blob.year}) does not match the requested login/year.`
+      );
+    }
+
+    // Store GitHub's canonical casing; lookups are case-insensitive under MySQL's default collation.
+    const canonicalLogin = account.login;
+    const yearNum = Number(year);
+    const dataJson = JSON.stringify(blob);
+
+    connection = await pool.getConnection();
     await connection.beginTransaction();
 
     const [[existing]] = await connection.query(
-      'SELECT id, theme FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ?',
-      [kind, login, year]
+      'SELECT id, theme FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ? FOR UPDATE',
+      [kind, canonicalLogin, yearNum]
     );
 
     let profileId;
@@ -135,62 +172,71 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
       profileId = existing.id;
       theme = existing.theme;
       await connection.query(
-        'UPDATE wrap_profiles SET user_id = ?, gist_id = ?, updated_at = NOW() WHERE id = ?',
-        [req.user.userId, gistId, profileId]
+        'UPDATE wrap_profiles SET user_id = ?, login = ?, gist_id = ?, updated_at = NOW() WHERE id = ?',
+        [account.id, canonicalLogin, gistId, profileId]
       );
-      await connection.query('UPDATE github_wrap_data SET data = ? WHERE wrap_profile_id = ?', [
-        JSON.stringify(blob),
-        profileId,
-      ]);
+      await connection.query('UPDATE github_wrap_data SET data = ? WHERE wrap_profile_id = ?', [dataJson, profileId]);
     } else {
       const themes = themesForKind(kind);
       theme = themes[crypto.randomInt(themes.length)].replace(/\.html$/, '');
       const [insertResult] = await connection.query(
         `INSERT INTO wrap_profiles (user_id, kind, login, year, gist_id, theme)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [req.user.userId, kind, login, year, gistId, theme]
+        [account.id, kind, canonicalLogin, yearNum, gistId, theme]
       );
       profileId = insertResult.insertId;
       await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [
         profileId,
-        JSON.stringify(blob),
+        dataJson,
       ]);
     }
 
     await connection.commit();
 
-    const kindCode = kindCodeFor(kind);
     const baseUrl = process.env.PUBLIC_BASE_URL || '';
     res.json({
-      url: `${baseUrl}/${login}/${kindCode}/${year}`,
+      url: `${baseUrl}/${canonicalLogin}/${kindCodeFor(kind)}/${yearNum}`,
       importedAt: new Date().toISOString(),
       updated,
     });
   } catch (err) {
-    await connection.rollback();
+    if (connection) await connection.rollback().catch(() => {});
     console.error('Publish via /api/wraps failed:', err);
-    res.status(500).json({ error: { code: 'internal_error', message: 'Failed to publish wrap' } });
+    if (!res.headersSent) apiError(res, 500, 'internal_error', 'Failed to publish wrap');
   } finally {
-    connection.release();
+    if (connection) connection.release();
   }
 });
 
 // Public, unauthenticated feed powering the homepage ticker — never exposes payload data.
 router.get('/wraps/recent', async (req, res) => {
-  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
-  const [rows] = await pool.query(
-    'SELECT kind, login, year, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
-    [limit]
-  );
-  const baseUrl = process.env.PUBLIC_BASE_URL || '';
-  res.json({
-    wraps: rows.map((r) => ({
-      login: r.login,
-      year: r.year,
-      url: `${baseUrl}/${r.login}/${kindCodeFor(r.kind)}/${r.year}`,
-      importedAt: r.updated_at,
-    })),
-  });
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const [rows] = await pool.query(
+      'SELECT kind, login, year, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
+      [limit]
+    );
+    const baseUrl = process.env.PUBLIC_BASE_URL || '';
+    const wraps = [];
+    for (const r of rows) {
+      let kindCode;
+      try {
+        kindCode = kindCodeFor(r.kind);
+      } catch {
+        continue; // a row of a kind with no route can't be linked to; leave it out
+      }
+      wraps.push({
+        login: r.login,
+        year: r.year,
+        url: `${baseUrl}/${encodeURIComponent(r.login)}/${kindCode}/${r.year}`,
+        importedAt: r.updated_at,
+      });
+    }
+    res.json({ wraps });
+  } catch (err) {
+    console.error('Listing recent wraps failed:', err);
+    apiError(res, 500, 'internal_error', 'Failed to list recent wraps');
+  }
 });
 
 module.exports = router;

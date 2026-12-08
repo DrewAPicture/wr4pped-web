@@ -152,6 +152,8 @@ const GITHUB_BLOB_V2 = t.object(
     generatedAt: ts(),
     timeZone: t.timeZone(),
     isWorkProfile: t.bool(),
+    // true when the commit count fell back to search totals; templates add a note.
+    approximateCommits: t.bool(),
     // Same fields as v1, but strict: unknown keys may not hold text.
     totals: { ...GITHUB_BLOB.fields.totals, strict: true },
     averages: { ...GITHUB_BLOB.fields.averages, strict: true },
@@ -190,15 +192,23 @@ const GITHUB_BLOB_V2 = t.object(
     ),
     calendar: list(t.int({ min: 0 }), { maxLength: 366 }),
     weekdayCounts: list(t.int({ min: 0 }), { minLength: 7, maxLength: 7 }),
-    languages: list(t.object({ name: language(), weight: t.number() }, { strict: true })),
+    languages: list(
+      t.object({ name: language(), weight: t.number() }, { strict: true, required: ['name', 'weight'] })
+    ),
     languagesByLines: list(
       t.object(
         { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
-        { strict: true }
+        { strict: true, required: ['name', 'linesAdded', 'linesRemoved'] }
       )
     ),
   },
-  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone', 'generatedAt', 'streaks', 'busiest'], strict: true }
+  {
+    required: [
+      'schemaVersion', 'login', 'year', 'totals', 'timeZone', 'generatedAt',
+      'streaks', 'busiest', 'averages', 'aiCoAuthorship', 'biggestCommit',
+    ],
+    strict: true,
+  }
 );
 
 function isPlainObject(v) {

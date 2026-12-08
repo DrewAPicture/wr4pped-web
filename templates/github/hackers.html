@@ -424,6 +424,8 @@ function wr4ppedNormalize(raw) {
     'Co-authored commits only count commits whose message carries a Co-authored-by trailer — this undercounts real pairing/collaboration that never got that trailer added.',
     'AI co-authorship (Individual/Claude/Cursor/Codex) is matched by name/email pattern on co-author trailers and may miss a tool if its trailer format changes; Individual means no AI-tool trailer was found, not that no one else co-authored the commit.'
   ];
+  // Own-property lookup, so an ID like "constructor" can't match a built-in.
+  function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
   var year = raw.year;
   var tz = wr4ppedZone(raw.timeZone);
 
@@ -483,9 +485,9 @@ function wr4ppedNormalize(raw) {
   var sch = bg.schedule || {};
   var pg = bg.polyglot || {};
   out.badges = {
-    workLifeBalance: { id: WLB[wlb.id] || '', weekendRatio: wlb.weekendRatio || 0 },
-    schedule: { id: (SCHEDULE[sch.id] || ['', ''])[0], bucket: (SCHEDULE[sch.id] || ['', ''])[1], share: sch.share || 0 },
-    polyglot: { id: POLYGLOT[pg.id] || '', languageCount: pg.languageCount || 0 }
+    workLifeBalance: { id: pick(WLB, wlb.id) || '', weekendRatio: wlb.weekendRatio || 0 },
+    schedule: { id: (pick(SCHEDULE, sch.id) || ['', ''])[0], bucket: (pick(SCHEDULE, sch.id) || ['', ''])[1], share: sch.share || 0 },
+    polyglot: { id: pick(POLYGLOT, pg.id) || '', languageCount: pg.languageCount || 0 }
   };
   var top = null;
   (raw.languagesByLines || []).forEach(function (l) {
@@ -493,6 +495,9 @@ function wr4ppedNormalize(raw) {
   });
   out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
   var notes = NOTES.slice();
+  if (raw.approximateCommits === true) {
+    notes.push('Commit totals, average commit size and lines per active day are approximate: per-repo commit history was only partly available, so the commit count comes from GitHub search totals.');
+  }
   var genDate = out.generatedAt ? out.generatedAt.slice(0, 10) : null;
   if (genDate && genDate <= year + '-12-31') {
     notes.push("Streaks, gaps and the year's busiest-week figures are computed through " + genDate +

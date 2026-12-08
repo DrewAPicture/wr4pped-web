@@ -1,6 +1,6 @@
 ---
-name: wr4pped-review-loop
-description: Run a wr4pped-web PR through the review loop (wr4pped-web only; ishList has its own review-loop skill). Each round uses the code-review skill, then fixes critical and important findings, and rounds repeat until one comes back clean. Then merge. Use when asked to "run it through the review loop" or to review, fix and merge a wr4pped-web PR.
+name: review-loop
+description: Run a wr4pped-web PR through the review loop (wr4pped-web only). Each round uses the code-review skill, then fixes critical and important findings, and rounds repeat until one comes back clean. Then merge. Use when asked to "run it through the review loop" or to review, fix and merge a wr4pped-web PR.
 ---
 
 # The review loop

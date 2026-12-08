@@ -4,7 +4,7 @@ const COOKIE_NAME = 'wr4pped_session';
 
 function issueSessionCookie(res, user) {
   const token = jwt.sign(
-    { userId: user.id, login: user.login },
+    { userId: user.id, login: user.login, typ: 'session' },
     process.env.SESSION_SECRET,
     { expiresIn: '30d' }
   );
@@ -24,18 +24,24 @@ function requireAuth(req, res, next) {
   const token = req.cookies[COOKIE_NAME];
   if (!token) return res.status(401).json({ error: 'Not authenticated' });
   try {
-    req.user = jwt.verify(token, process.env.SESSION_SECRET);
+    const claims = jwt.verify(token, process.env.SESSION_SECRET);
+    // Cookies issued before the typ claim existed have none; treat those as browser sessions
+    // so already-logged-in users aren't signed out. Only CLI bearer tokens are refused here.
+    if (claims.typ !== undefined && claims.typ !== 'session') {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    req.user = claims;
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired session' });
   }
 }
 
-// Same session concept as issueSessionCookie, but handed back as a bearer token in a JSON
-// body instead of set as a cookie — for non-browser callers (e.g. the publish skill's device
-// flow) that have nowhere to store a cookie.
+// Bearer token for non-browser callers (e.g. the publish skill's device flow) that have nowhere
+// to store a cookie. Tagged typ 'cli' so it's only accepted by requireBearerAuth, never as a
+// browser session cookie — and session cookies are never accepted as bearer tokens.
 function issueSessionToken(user) {
-  return jwt.sign({ userId: user.id, login: user.login }, process.env.SESSION_SECRET, {
+  return jwt.sign({ userId: user.id, login: user.login, typ: 'cli' }, process.env.SESSION_SECRET, {
     expiresIn: '30d',
   });
 }
@@ -47,7 +53,11 @@ function requireBearerAuth(req, res, next) {
     return res.status(401).json({ error: { code: 'unauthorized', message: 'Missing or malformed Authorization header' } });
   }
   try {
-    req.user = jwt.verify(token, process.env.SESSION_SECRET);
+    const claims = jwt.verify(token, process.env.SESSION_SECRET);
+    if (claims.typ !== 'cli') {
+      return res.status(401).json({ error: { code: 'unauthorized', message: 'Access token invalid or expired' } });
+    }
+    req.user = claims;
     next();
   } catch {
     return res.status(401).json({ error: { code: 'unauthorized', message: 'Access token invalid or expired' } });

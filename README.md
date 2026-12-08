@@ -18,7 +18,7 @@ There are two ways to publish:
 2. It calls `POST /api/wraps` directly with the resulting token.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 
-Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublish, and device-flow approval), not what they can fetch. No GitHub access token is ever requested or stored; device-flow sessions reuse the same JWT session mechanism as the cookie-based login, just delivered as a bearer token instead of a cookie.
+Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublish, and device-flow approval), not what they can fetch. No GitHub access token is ever requested or stored; device-flow access tokens are JWTs signed with the same secret as the browser session cookie, but typed separately: a device-flow token is only accepted as an `Authorization: Bearer` token on `POST /api/wraps`, and a browser session cookie is never accepted as a bearer token (nor a device-flow token as a cookie).
 
 ## API (skill-facing)
 
@@ -28,7 +28,7 @@ Only public gists are supported either way — gists are fetched unauthenticated
 - `POST /api/wraps` — header `Authorization: Bearer <access_token>`, body `{gistId, login, year}` → `{url, importedAt, updated}`. `gistId` may be a gist ID or URL; `login` must be the token owner's own GitHub login (case-insensitive) and match the gist's `login`, and `year` must match the gist's `year`.
 - `GET /api/wraps/recent` — public, unauthenticated; powers the homepage ticker. `{wraps: [{login, year, url, importedAt}]}`.
 
-Device codes expire after 15 minutes; an access token is valid for 30 days and is handed out once per approval.
+Device codes expire after 15 minutes; an access token is valid for 30 days, is handed out once per approval, and works only as a bearer token for `POST /api/wraps` (it can't be used as a browser session).
 
 Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`, `401 unauthorized` (missing, invalid or expired token, or the account no longer exists), `403 forbidden` (publishing for a login that isn't yours), `404 gist_not_found` / `invalid_device_code` / `invalid_user_code`, `422 invalid_schema` (bad blob, unsupported kind, or login/year mismatch), `500 internal_error`. There is no rate limiting yet.
 

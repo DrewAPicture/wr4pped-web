@@ -108,29 +108,224 @@ header.top img {
   margin-right: 8px;
 }
 
-pre.install {
+/* ---------- Homepage (brand palette, scoped so /dashboard is unchanged) ---------- */
+body.home {
+  --bg: #05070D;
+  --cyan: #00E5FF;
+  --magenta: #FF2BD6;
+  --ink: #E6FDFF;
+  --muted: #8FA9B3;
+  --panel: #0B1020;
+  --border: #1A2A3A;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.home .wrap {
+  max-width: 720px;
+  padding-top: 40px;
+  text-align: center;
+}
+
+.home .mark {
+  display: block;
+  width: 220px;
+  height: 220px;
+  margin: 0 auto -40px;
+}
+
+.home h1.wordmark {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  font-size: clamp(2.5rem, 8vw, 3.5rem);
+  letter-spacing: 0.02em;
+  margin: 0 0 0.3em;
+  color: var(--ink);
+  text-shadow: 0 0 6px rgba(0, 229, 255, 0.55), 0 0 18px rgba(0, 229, 255, 0.25);
+}
+
+.home h1.wordmark .four {
+  color: var(--magenta);
+  text-shadow: 0 0 6px rgba(255, 43, 214, 0.7), 0 0 18px rgba(255, 43, 214, 0.35);
+}
+
+.home p.tagline {
+  color: var(--ink);
+  font-size: 1.4rem;
+  margin: 0 auto 1.5em;
+  max-width: 40em;
+  text-wrap: balance;
+}
+
+.home p.intro + p.intro { margin-top: -0.25em; }
+
+.home p.intro {
+  text-wrap: balance;
+  color: var(--muted);
+  margin: 0 auto 1.25em;
+  max-width: 36em;
+  line-height: 1.55;
+}
+
+.home code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--cyan);
+  font-size: 0.92em;
+}
+
+/* Tabs: radio inputs drive which panel shows, so no JS is needed to switch */
+.home .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: left;
+}
+
+.home .tabs input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home .tabs label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  padding: 8px 18px;
+  margin: 0 4px -1px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+}
+
+.home .tabs label:hover { color: var(--ink); }
+
+.home .tabs input:checked + label {
+  color: var(--cyan);
+  background: var(--panel);
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--cyan);
+}
+
+.home .tabs input:focus-visible + label {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.home .panel {
+  display: none;
+  order: 1;
+  width: 100%;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 16px;
+  padding: 4px;
+}
+
+.home #tab-claude:checked ~ #panel-claude,
+.home #tab-other:checked ~ #panel-other { display: block; }
+
+.home pre {
+  position: relative;
+  margin: 0;
+  padding: 18px 20px;
   overflow-x: auto;
-  font-size: 0.9rem;
-  color: var(--fg);
+  line-height: 1.6;
 }
 
-.recent-heading {
-  margin-top: 40px;
-  font-size: 1.1rem;
-  color: #9bb89b;
+.home pre code { color: var(--ink); font-size: 0.88rem; }
+.home pre .c { color: var(--muted); }
+
+.home .copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font: 600 0.75rem "JetBrains Mono", ui-monospace, monospace;
+  color: var(--cyan);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
 }
 
-.ticker {
+.home .copy:hover { border-color: var(--cyan); }
+
+.home .note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+  padding: 0 20px 14px;
+}
+
+@media (max-width: 520px) {
+  .home .mark { width: 180px; height: 180px; margin-bottom: -32px; }
+  .home pre { padding-top: 44px; }
+  .home pre code { font-size: 0.78rem; }
+}
+.home .note code { font-size: 0.95em; }
+
+/* Keep the copy button beside the command instead of over it: only the code scrolls */
+.home pre { display: flex; align-items: flex-start; gap: 12px; overflow: visible; }
+.home pre code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; }
+.home .copy { position: static; transform: none; flex: none; }
+.home .panel pre { padding-right: 12px; }
+@media (max-width: 520px) {
+  .home pre { padding-top: 18px; }
+}
+
+.home .contribute { margin: 28px 0 40px; }
+.home .contribute a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 0.9rem "JetBrains Mono", ui-monospace, monospace;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition: border-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.home .contribute a:hover,
+.home .contribute a:focus-visible {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
+}
+.home .note + pre { padding-top: 4px; }
+
+/* Each command gets its own inset box so separate blocks read as separate */
+.home .panel { padding: 12px; }
+.home .panel pre {
+  padding: 10px 10px 10px 14px;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.home .panel .note { padding: 12px 4px; }
+.home .panel .note:last-child { padding-bottom: 2px; }
+.home .note + pre { padding-top: 10px; }
+
+/* Recently published ticker (filled by /recent.js) */
+.home .recent { margin: 0 0 48px; }
+.home .recent-heading {
+  font: 700 0.95rem "JetBrains Mono", ui-monospace, monospace;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  margin: 0 0 14px;
+}
+.home .ticker {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
+  color: var(--muted);
 }
-
-.tile {
+.home .ticker p { margin: 0; }
+.home .tile {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -139,16 +334,15 @@ pre.install {
   border-radius: 10px;
   padding: 8px 12px;
   text-decoration: none;
-  color: var(--fg);
+  color: var(--ink);
+  font: 0.9rem "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 0.15s, color 0.15s;
 }
-
-.tile img {
+.home .tile:hover,
+.home .tile:focus-visible { border-color: var(--cyan); color: var(--cyan); }
+.home .tile img {
   width: 28px;
   height: 28px;
   border-radius: 50%;
 }
-
-.tile-year {
-  color: #9bb89b;
-  font-size: 0.85rem;
-}
+.home .tile-year { color: var(--magenta); font-size: 0.85rem; }

@@ -16,7 +16,7 @@ async function loadRecent() {
     const { wraps } = await res.json();
     tickerEl.innerHTML = wraps.length
       ? wraps.map(renderTile).join('')
-      : '<p style="color:#9bb89b;">Nothing published yet.</p>';
+      : '<p>Nothing published yet.</p>';
   } catch {
     tickerEl.innerHTML = '';
   }

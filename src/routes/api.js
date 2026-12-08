@@ -155,6 +155,43 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
     const yearNum = Number(year);
     const dataJson = JSON.stringify(blob);
 
+    // users.login is only refreshed at browser login, so after a GitHub rename two accounts can
+    // both claim a login here. Before one account's publish replaces another's wrap, confirm with
+    // GitHub that the login currently belongs to the publisher. Returns an error-response
+    // function, or null when the publisher owns the login.
+    const verifyLoginOwnership = async () => {
+      let ghUser;
+      try {
+        ghUser = await fetchGithubUserByLogin(canonicalLogin);
+      } catch (err) {
+        return () =>
+          apiError(res, 502, 'github_unavailable', `Couldn't verify the login with GitHub right now; try again later. (${err.message})`);
+      }
+      if (!ghUser || String(ghUser.id) !== String(account.github_id)) {
+        return () =>
+          apiError(
+            res,
+            403,
+            'forbidden',
+            `GitHub login "${canonicalLogin}" doesn't belong to this account anymore. Log in at wr4pped.dev again, then republish.`
+          );
+      }
+      return null;
+    };
+
+    // Do the GitHub check before taking the row lock, so a slow GitHub never holds a pooled
+    // connection and a wrap_profiles lock open.
+    let ownershipVerified = false;
+    const [[preexisting]] = await pool.query(
+      'SELECT user_id FROM wrap_profiles WHERE kind = ? AND login = ? AND year = ?',
+      [kind, canonicalLogin, yearNum]
+    );
+    if (preexisting && preexisting.user_id !== account.id) {
+      const fail = await verifyLoginOwnership();
+      if (fail) return fail();
+      ownershipVerified = true;
+    }
+
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
@@ -163,26 +200,11 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
       [kind, canonicalLogin, yearNum]
     );
 
-    // users.login is only refreshed at browser login, so after a GitHub rename two accounts can
-    // both claim a login here. Before one account's publish replaces another's wrap, confirm with
-    // GitHub that the login currently belongs to the publisher.
-    if (existing && existing.user_id !== account.id) {
-      let ghUser;
-      try {
-        ghUser = await fetchGithubUserByLogin(canonicalLogin);
-      } catch (err) {
-        await connection.rollback();
-        return apiError(res, 502, 'github_unavailable', `Couldn't verify the login with GitHub right now; try again later. (${err.message})`);
-      }
-      if (!ghUser || String(ghUser.id) !== String(account.github_id)) {
-        await connection.rollback();
-        return apiError(
-          res,
-          403,
-          'forbidden',
-          `GitHub login "${canonicalLogin}" doesn't belong to this account anymore. Log in at wr4pped.dev again, then republish.`
-        );
-      }
+    // The row changed hands between the pre-check and the lock (rare): don't call GitHub while
+    // holding the lock; release it and ask the client to retry, which re-runs the check above.
+    if (existing && existing.user_id !== account.id && !ownershipVerified) {
+      await connection.rollback();
+      return apiError(res, 409, 'conflict', 'This wrap was just changed by another publish; try again.');
     }
 
     let profileId;

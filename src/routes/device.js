@@ -15,6 +15,12 @@ function generateUserCode() {
   return `${part()}-${part()}`;
 }
 
+// Accept the code however it was typed: lowercase, spaced, or without the dash.
+function normalizeUserCode(input) {
+  const chars = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return chars.length === 8 ? `${chars.slice(0, 4)}-${chars.slice(4)}` : chars;
+}
+
 function apiError(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
 }
@@ -76,7 +82,7 @@ router.post('/approve', requireAuth, async (req, res) => {
       // make every approval read as expired on the next poll.
       `UPDATE device_codes SET status = 'approved', user_id = ?, expires_at = expires_at
        WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
-      [req.user.userId, user_code.trim()]
+      [req.user.userId, normalizeUserCode(user_code)]
     );
     if (result.affectedRows === 0) {
       return apiError(res, 404, 'invalid_user_code', 'That code is unknown, expired, or already used.');
@@ -99,7 +105,7 @@ router.post('/deny', requireAuth, async (req, res) => {
     const [result] = await pool.query(
       `UPDATE device_codes SET status = 'denied'
        WHERE user_code = ? AND status = 'pending' AND expires_at > NOW()`,
-      [user_code.trim()]
+      [normalizeUserCode(user_code)]
     );
     if (result.affectedRows === 0) {
       return apiError(res, 404, 'invalid_user_code', 'That code is unknown, expired, or already used.');

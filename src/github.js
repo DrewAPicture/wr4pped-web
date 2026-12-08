@@ -48,9 +48,14 @@ function extractGistId(input) {
   throw new Error('Could not parse a gist ID from that input');
 }
 
+// Bounds each unauthenticated GitHub API call so a slow or hung GitHub can't hold a request
+// (or, in POST /api/wraps, a DB connection) open indefinitely.
+const GITHUB_API_TIMEOUT_MS = 10000;
+
 async function fetchGist(gistId) {
   const res = await fetch(`${GITHUB_API_URL}/gists/${gistId}`, {
     headers: { Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
   });
   if (res.status === 404) {
     const err = new Error('Gist not found (it must be public)');
@@ -65,6 +70,7 @@ async function fetchGist(gistId) {
 async function fetchGithubUserByLogin(login) {
   const res = await fetch(`${GITHUB_API_URL}/users/${encodeURIComponent(login)}`, {
     headers: { Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Failed to look up GitHub user (${res.status})`);
@@ -119,4 +125,5 @@ module.exports = {
   extractJsonFile,
   validateWrappedBlob,
   kindCodeFor,
+  KIND_CODES,
 };

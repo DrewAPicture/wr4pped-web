@@ -29,17 +29,26 @@ async function submit(action) {
     return;
   }
 
-  const res = await fetch(`/api/auth/device/${action}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_code }),
-  });
+  let res;
+  try {
+    res = await fetch(`/api/auth/device/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_code }),
+    });
+  } catch {
+    setStatus("Couldn't reach wr4pped.dev — check your connection and try again.", 'error');
+    return;
+  }
 
   if (res.status === 401) {
     setStatus('You need to log in first — redirecting to GitHub…', 'error');
-    try {
-      sessionStorage.setItem(PENDING_CODE_KEY, user_code);
-    } catch {}
+    // Only an approval is resumed after login (the page then asks to click Approve).
+    if (action === 'approve') {
+      try {
+        sessionStorage.setItem(PENDING_CODE_KEY, user_code);
+      } catch {}
+    }
     window.location.href = '/auth/github?next=/device';
     return;
   }

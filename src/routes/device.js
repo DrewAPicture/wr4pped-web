@@ -144,6 +144,13 @@ router.post('/poll', async (req, res) => {
     }
 
     if (row.status === 'approved') {
+      // Look up the user and sign the token before claiming the row, so a failure here leaves
+      // the approval in place for the next poll instead of losing it.
+      const [[user]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [row.user_id]);
+      if (!user) {
+        return res.json({ status: 'denied' });
+      }
+      const accessToken = issueSessionToken(user);
       // Claim the approval atomically: of two overlapping polls, only the one whose DELETE
       // removed the row gets a token.
       const [del] = await pool.query(`DELETE FROM device_codes WHERE device_code = ? AND status = 'approved'`, [
@@ -152,11 +159,6 @@ router.post('/poll', async (req, res) => {
       if (del.affectedRows !== 1) {
         return apiError(res, 404, 'invalid_device_code', 'Device code not recognized.');
       }
-      const [[user]] = await pool.query('SELECT id, login FROM users WHERE id = ?', [row.user_id]);
-      if (!user) {
-        return res.json({ status: 'denied' });
-      }
-      const accessToken = issueSessionToken(user);
       return res.json({ status: 'approved', access_token: accessToken, token_type: 'bearer', login: user.login });
     }
 

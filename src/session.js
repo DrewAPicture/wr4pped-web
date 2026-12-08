@@ -48,8 +48,9 @@ function issueSessionToken(user) {
 
 function requireBearerAuth(req, res, next) {
   const header = req.get('authorization') || '';
-  const [scheme, token] = header.split(' ');
-  if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) {
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  const token = match && match[1];
+  if (!token) {
     return res.status(401).json({ error: { code: 'unauthorized', message: 'Missing or malformed Authorization header' } });
   }
   try {

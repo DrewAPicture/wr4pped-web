@@ -18,7 +18,7 @@ There are two ways to publish:
 2. It calls `POST /api/wraps` directly with the resulting token.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 
-Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublish, and device-flow approval), not what they can fetch. No GitHub access token is ever requested or stored; device-flow access tokens are JWTs signed with the same secret as the browser session cookie, but typed separately: a device-flow token is only accepted as an `Authorization: Bearer` token on `POST /api/wraps`, and a browser session cookie is never accepted as a bearer token (nor a device-flow token as a cookie).
+Only public gists are supported either way — gists are fetched unauthenticated, so GitHub login only identifies who's publishing (for the per-account dashboard, unpublishing dashboard-published pages, and device-flow approval; wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard), not what they can fetch. No GitHub access token is ever requested or stored; device-flow access tokens are JWTs signed with the same secret as the browser session cookie, but typed separately: a device-flow token is only accepted as an `Authorization: Bearer` token on `POST /api/wraps`, and a browser session cookie is never accepted as a bearer token (nor a device-flow token as a cookie).
 
 ## API (skill-facing)
 
@@ -42,7 +42,7 @@ Errors use `{"error": {"code": "...", "message": "..."}}`: `400 invalid_request`
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
-| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the device flow and `/api/wraps*` endpoints |
+| `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the device flow and `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
 
 Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
 

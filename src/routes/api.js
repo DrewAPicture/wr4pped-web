@@ -115,7 +115,7 @@ router.post('/wraps', requireBearerAuth, async (req, res) => {
       return apiError(res, 401, 'unauthorized', 'Account for this access token no longer exists');
     }
     if (account.login.toLowerCase() !== login.toLowerCase()) {
-      return apiError(res, 403, 'forbidden', `You can only publish wraps for your own login (${account.login}).`);
+      return apiError(res, 403, 'forbidden', `You can only publish wraps for your own login (${account.login}). If you renamed your GitHub account, log out of wr4pped.dev, log back in and approve a new device code.`);
     }
 
     let gistData;

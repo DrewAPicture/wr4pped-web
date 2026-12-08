@@ -14,7 +14,7 @@ There are two ways to publish:
 
 **From the `publish` skill, without leaving Claude Code:**
 
-1. The skill creates/updates a public gist for you and drives a device-code login (open `/device`, enter the code shown in your terminal) instead of the dashboard form.
+1. The skill creates/updates a public gist for you and drives a device-code login (open `/device`, enter the code shown in your terminal) instead of the dashboard form. If you aren't logged in yet, Approve sends you through GitHub login and back to `/device` with your code still filled in; click Approve again to finish. (`/auth/github` accepts `?next=` only for `/device` or `/dashboard`; anything else goes to `/dashboard`.)
 2. It calls `POST /api/wraps` directly with the resulting token.
 3. You get back `/<login>/gh/<year>` — this is the primary link for anything published this way.
 

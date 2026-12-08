@@ -98,8 +98,9 @@ function validateWrappedBlob(blob) {
 }
 
 // A GitHub login as it may appear in a /<login>/<kindCode>/<year> URL: letters, digits and
-// hyphens, plus "_" for Enterprise Managed User logins (same rule as the blob schema's).
-const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+// hyphens, plus "_" for Enterprise Managed User logins (handle_shortcode). Up to 64
+// characters, the blob schema's MAX_LOGIN, since EMU logins can exceed the classic 39.
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 // Short path segment identifying a kind in the /<login>/<kindCode>/<year> route scheme.
 // A future kind adds its own entry here rather than reusing or renaming an existing one.

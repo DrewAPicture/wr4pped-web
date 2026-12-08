@@ -115,8 +115,10 @@ function hashesEqual(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
 
+// Trailing slashes are dropped so "https://wr4pped.dev/" doesn't yield "//<login>/..." URLs,
+// which the /<login>/<kindCode>/<year> route wouldn't match.
 function publicUrl(path) {
-  return `${process.env.PUBLIC_BASE_URL || ''}${path}`;
+  return `${(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '')}${path}`;
 }
 
 // 1. Issue a challenge. The secret is returned once and only its hash is stored, so the
@@ -351,7 +353,6 @@ router.get('/wraps/recent', async (req, res) => {
       'SELECT kind, login, year, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
       [limit]
     );
-    const baseUrl = process.env.PUBLIC_BASE_URL || '';
     const wraps = [];
     for (const r of rows) {
       let kindCode;
@@ -363,7 +364,7 @@ router.get('/wraps/recent', async (req, res) => {
       wraps.push({
         login: r.login,
         year: r.year,
-        url: `${baseUrl}/${encodeURIComponent(r.login)}/${kindCode}/${r.year}`,
+        url: publicUrl(`/${encodeURIComponent(r.login)}/${kindCode}/${r.year}`),
         importedAt: r.updated_at,
       });
     }

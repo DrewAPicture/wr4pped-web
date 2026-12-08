@@ -132,7 +132,10 @@ const GITHUB_BLOB = t.object(
 // Upper bound is 2100-01-01, the same ceiling as `year`.
 const ts = () => t.int({ min: 0, max: 4102444800 });
 const dayIndex = () => t.int({ min: 0, max: 365 });
-const span2 = () => t.object({ days: t.int({ min: 0, max: 366 }), start: dayIndex() }, { strict: true });
+// Templates read every streak and busiest field, so v2 requires them; a year
+// with no activity writes zeros (start 0, month 1) rather than null.
+const span2 = () =>
+  t.object({ days: t.int({ min: 0, max: 366 }), start: dayIndex() }, { strict: true, required: ['days', 'start'] });
 // v2 lists may not hold null items: templates read every item.
 const list = (items, opts = {}) => t.array(items, { noNullItems: true, ...opts });
 const language = () => t.string({ pattern: LANGUAGE, label: 'a GitHub language name' });
@@ -150,14 +153,17 @@ const GITHUB_BLOB_V2 = t.object(
     totals: { ...GITHUB_BLOB.fields.totals, strict: true },
     averages: { ...GITHUB_BLOB.fields.averages, strict: true },
     aiCoAuthorship: { ...GITHUB_BLOB.fields.aiCoAuthorship, strict: true },
-    streaks: t.object({ longest: span2(), longestGap: span2(), streakAtYearEnd: t.int({ min: 0 }) }, { strict: true }),
+    streaks: t.object(
+      { longest: span2(), longestGap: span2(), streakAtYearEnd: t.int({ min: 0 }) },
+      { strict: true, required: ['longest', 'longestGap', 'streakAtYearEnd'] }
+    ),
     busiest: t.object(
       {
-        day: t.object({ day: dayIndex(), count: t.int() }, { strict: true }),
-        week: t.object({ start: dayIndex(), count: t.int() }, { strict: true }),
-        month: t.object({ month: t.int({ min: 1, max: 12 }), count: t.int() }, { strict: true }),
+        day: t.object({ day: dayIndex(), count: t.int() }, { strict: true, required: ['day', 'count'] }),
+        week: t.object({ start: dayIndex(), count: t.int() }, { strict: true, required: ['start', 'count'] }),
+        month: t.object({ month: t.int({ min: 1, max: 12 }), count: t.int() }, { strict: true, required: ['month', 'count'] }),
       },
-      { strict: true }
+      { strict: true, required: ['day', 'week', 'month'] }
     ),
     firstCommitAt: ts(),
     lastCommitAt: ts(),
@@ -189,7 +195,7 @@ const GITHUB_BLOB_V2 = t.object(
       )
     ),
   },
-  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone', 'generatedAt'], strict: true }
+  { required: ['schemaVersion', 'login', 'year', 'totals', 'timeZone', 'generatedAt', 'streaks', 'busiest'], strict: true }
 );
 
 function isPlainObject(v) {

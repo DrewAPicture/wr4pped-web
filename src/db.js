@@ -41,7 +41,7 @@ async function initSchema() {
   `);
 
   // Cross-kind routing/ticker metadata for the /<login>/<kindCode>/<year> publish flow
-  // (skill-driven, via POST /api/wraps). Kept separate from `wrapped_pages` (the older
+  // (skill-driven, via POST /api/wraps). Kept separate from `wrapped_pages` (the
   // slug-based, dashboard-paste flow) so each kind can own its own payload table without
   // this one ever needing to change. Keyed on the publisher's numeric GitHub account id,
   // which survives renames; `login` is the account's current login (GitHub casing), kept

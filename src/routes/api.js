@@ -299,12 +299,21 @@ router.post(
         await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [profileId, dataJson]);
       }
 
-      // A row for the same login under a different GitHub account is stale: that account has
-      // since been renamed and this login now belongs to the verified publisher. login's
+      // Follow a rename: the account's other years move to its current login too, so every
+      // year of an account is served from the same URL. updated_at is kept so they don't jump
+      // to the top of the recent-wraps feed.
+      await connection.query(
+        'UPDATE wrap_profiles SET login = ?, updated_at = updated_at WHERE kind = ? AND github_id = ? AND id <> ?',
+        [login, kind, githubId, profileId]
+      );
+
+      // Any row, in any year, for the same login under a different GitHub account is stale:
+      // that account has since been renamed and this login now belongs to the verified
+      // publisher, so those rows would otherwise be served at the publisher's URLs. login's
       // collation is case-insensitive; github_wrap_data rows go via ON DELETE CASCADE.
       await connection.query(
-        'DELETE FROM wrap_profiles WHERE kind = ? AND year = ? AND login = ? AND github_id <> ?',
-        [kind, year, login, githubId]
+        'DELETE FROM wrap_profiles WHERE kind = ? AND login = ? AND github_id <> ?',
+        [kind, login, githubId]
       );
 
       await connection.commit();
@@ -316,8 +325,10 @@ router.post(
       });
     } catch (err) {
       await connection.rollback().catch(() => {});
-      // Two publishes for the same account/year raced to insert; the loser can just retry.
-      if (err && err.code === 'ER_DUP_ENTRY') {
+      // Two publishes for the same account/year raced (a duplicate insert, or InnoDB killing
+      // one of two transactions whose gap locks from SELECT ... FOR UPDATE on a missing row
+      // collided); the loser was rolled back with its code unconsumed and can just retry.
+      if (err && ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(err.code)) {
         return apiError(res, 409, 'conflict', 'Another publish for this wrap happened at the same moment; try again.');
       }
       throw err;

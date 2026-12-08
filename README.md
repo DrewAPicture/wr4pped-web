@@ -33,7 +33,7 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
    The server checks the challenge is pending, unexpired and that the secret matches; fetches the gist from the GitHub API unauthenticated (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content) leaves the challenge pending, so the client can fix the gist and retry until it expires.
 4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
    `{ "url": "<base>/<login>/gh/<year>", "importedAt": "<ISO time>", "updated": true|false }`.
-   The blob must pass schema validation (v1 or v2), be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and any older wrap for the same login and year that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
+   The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme. The URL uses the owner's current GitHub login, and the account's wraps for other years move to that login too, and any wrap for the same login (in any year) that belongs to a *different* GitHub account (left behind by a rename) is deleted. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
 5. The client deletes the verification gist afterwards (`gh gist delete <id> --yes`), whether publishing succeeded or not.
 
 `GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "login", "year", "url", "importedAt" }] }`. `GET /<login>/gh/<year>` renders a published wrap (login matched case-insensitively) through the same renderer, escaping and Content-Security-Policy as `/w/<slug>` pages.
@@ -55,7 +55,7 @@ Errors use `{ "error": { "code": "...", "message": "..." } }`:
 | 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later |
 | 500 | `internal_error` | anything else |
 
-Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip`; see `TRUST_PROXY` below.
+Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below.
 
 ### Threat model
 
@@ -127,7 +127,7 @@ Each published page is tagged with a `kind` (the gist blob's `kind` field, defau
 4. Add an entry to `src/github.js`'s `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
 5. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow. Those pages get the same CSP.
 
-The dashboard's older paste-a-gist flow (`/w/<slug>`) and the recent-wraps ticker are already kind-agnostic and need no changes.
+The dashboard's paste-a-gist flow (`/w/<slug>`) and the recent-wraps ticker are already kind-agnostic and need no changes.
 
 ## Deploying
 

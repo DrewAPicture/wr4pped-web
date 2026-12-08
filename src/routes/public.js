@@ -3,6 +3,7 @@ const fs = require('fs');
 const express = require('express');
 const { pool } = require('../db');
 const { templatePath } = require('../templates');
+const { validateBlob } = require('../blob-schema');
 const asyncHandler = require('../async-handler');
 
 const router = express.Router();
@@ -45,6 +46,16 @@ router.get(
     ]);
     if (!page) return res.status(404).send('Not found');
 
+    // Pages published before schema validation existed are checked again here,
+    // so stored data that wouldn't pass today is never rendered.
+    let data = page.data;
+    try {
+      if (typeof data === 'string') data = JSON.parse(data); // MariaDB returns JSON columns as text
+      validateBlob(page.kind, data);
+    } catch {
+      return res.status(422).send('This page needs to be republished from a valid wr4pped gist.');
+    }
+
     const file = templatePath(page.kind, page.theme);
     let html;
     try {
@@ -58,7 +69,7 @@ router.get(
     // Add nonces before inserting data, so only the template's own tags get one.
     html = html.replace(/<script\b/gi, `<script nonce="${nonce}"`);
     // A replacer function keeps "$&"-style sequences in the data literal.
-    const dataJson = jsonForScript(page.data);
+    const dataJson = jsonForScript(data);
     html = html.replace('__DATA__', () => dataJson);
 
     res.set('Content-Type', 'text/html; charset=utf-8');

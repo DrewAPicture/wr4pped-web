@@ -1,3 +1,5 @@
+const { validateBlob } = require('./blob-schema');
+
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const GITHUB_API_URL = 'https://api.github.com';
@@ -56,9 +58,15 @@ async function fetchGist(gistId) {
 }
 
 function extractJsonFile(gist) {
-  const files = Object.values(gist.files || {});
-  if (files.length === 0) throw new Error('Gist has no files');
-  const jsonFile = files.find((f) => f.filename.toLowerCase().endsWith('.json')) || files[0];
+  // Only a .json file is accepted, so a gist can't publish arbitrary text.
+  const jsonFiles = Object.values(gist.files || {}).filter((f) =>
+    f.filename.toLowerCase().endsWith('.json')
+  );
+  if (jsonFiles.length === 0) throw new Error('Gist has no .json file');
+  if (jsonFiles.length > 1) throw new Error('Gist must contain exactly one .json file');
+  const [jsonFile] = jsonFiles;
+  // The gists API truncates large files; a truncated file isn't the real data.
+  if (jsonFile.truncated) throw new Error(`Gist file "${jsonFile.filename}" is too large`);
   try {
     return JSON.parse(jsonFile.content);
   } catch {
@@ -66,17 +74,14 @@ function extractJsonFile(gist) {
   }
 }
 
+// Returns the blob's kind, or throws if the blob doesn't match that kind's schema.
 function validateWrappedBlob(blob) {
   if (!blob || typeof blob !== 'object' || Array.isArray(blob)) {
     throw new Error('Gist JSON must be an object');
   }
   const kind = blob.kind || 'github';
   if (typeof kind !== 'string') throw new Error('Gist JSON "kind" must be a string');
-  if (kind === 'github') {
-    if (!blob.login || !blob.year || !blob.totals) {
-      throw new Error('Gist JSON does not look like a wr4pped:github data blob (missing login/year/totals)');
-    }
-  }
+  validateBlob(kind, blob);
   return kind;
 }
 

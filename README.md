@@ -66,7 +66,8 @@ Use a separate GitHub OAuth App (or the same one with an added callback URL) poi
 Each published page is tagged with a `kind` (the gist blob's `kind` field, defaulting to `"github"`). Templates live under `templates/<kind>/*.html`. To support a new skill's output:
 
 1. Add `templates/<newkind>/*.html` theme files (each with a `<script id="wrapped-data">__DATA__</script>` placeholder, matching the skill's existing Artifact-publishing template convention).
-2. Update `src/github.js`'s `validateWrappedBlob` to validate that kind's required fields.
+2. Add a schema for that kind to `src/blob-schema.js`. Publishing and rendering both reject blobs that don't match it, and any string containing `<` or `>`, because templates write blob values into the page with `innerHTML`.
+3. Keep templates free of inline event handlers (`onclick=` and so on) and outside scripts or images: `/w/` pages are served with a nonce-based Content-Security-Policy that blocks them.
 
 No other code changes are needed — theme selection and rendering are already kind-agnostic.
 

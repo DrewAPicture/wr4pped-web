@@ -117,12 +117,18 @@ npm run start
 
 Use a separate GitHub OAuth App (or the same one with an added callback URL) pointed at `http://localhost:3000/auth/github/callback` for local testing.
 
+## Data blob format
+
+`src/blob-schema.js` validates the `github` blob on publish and again on every page view. The blob carries no free text: instants are Unix seconds (`generatedAt`, `firstCommitAt`, `lastCommitAt`), shown in the blob's IANA `timeZone`, so first and last commit times read as the author's local time for every viewer; calendar days are indexes into the year (0 = Jan 1); `calendar` is one count per day and `weekdayCounts` seven counts from Sunday; badges are enum IDs (`night-owl`, `glutton-for-punishment`, ...). The only strings are the login, the time zone, badge IDs and language names, each checked against a strict format, and unknown fields may not hold text.
+
+Each template starts with `wr4ppedNormalize()`, which expands the blob into the field shape the theme code reads, using hardcoded labels and methodology notes. The canonical copy is `scripts/wr4pped-normalize.js`; after editing it, run `node scripts/sync-normalize.js` to update every template, and copy the templates to the wr4pped skill (`skills/github/references/templates/`) so both stay identical.
+
 ## Adding a new wr4pped skill's theme set
 
 Each published page is tagged with a `kind` (the gist blob's `kind` field, defaulting to `"github"`). Templates live under `templates/<kind>/*.html`. To support a new skill's output:
 
 1. Add `templates/<newkind>/*.html` theme files (each with a `<script id="wrapped-data">__DATA__</script>` placeholder, matching the skill's existing Artifact-publishing template convention).
-2. Add a schema for that kind to `src/blob-schema.js`. Publishing and rendering both reject blobs that don't match it. Because templates write blob values into the page with `innerHTML`, strings may not contain `<` or `>` (except fields a template only writes as text, listed in the schema's header comment), and any value a template puts inside an HTML attribute must also be free of quotes and `&`.
+2. Add a schema for that kind to `src/blob-schema.js`. Publishing and rendering both reject blobs that don't match it. Because templates write blob values into the page with `innerHTML`, keep the blob free of text: use numbers, timestamps and enum IDs, map them to labels in the template, and give any string that must remain a strict format with no markup characters.
 3. Keep templates free of inline event handlers (`onclick=` and so on) and outside scripts or images: `/w/` pages are served with a nonce-based Content-Security-Policy that blocks them.
 4. Add an entry to `src/github.js`'s `KIND_CODES`/`kindCodeFor` for its short route code (e.g. `sp` for a hypothetical `spotify` kind).
 5. Add a `<newkind>_wrap_data` table (mirroring `github_wrap_data`) and a route alongside `src/routes/wraps.js`'s handler for its kind code, if it's meant to support the skill-driven `/api/wraps`-style publish flow. Those pages get the same CSP.

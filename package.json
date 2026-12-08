@@ -11,9 +11,10 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "mysql2": "^3.11.0",
     "cookie-parser": "^1.4.6",
-    "jsonwebtoken": "^9.0.2"
+    "express": "^4.19.2",
+    "github-username-regex-js": "^1.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.0"
   }
 }

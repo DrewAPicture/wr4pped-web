@@ -1,4 +1,5 @@
 const mysql = require('mysql2/promise');
+const { WRAP_ID_RE, unusedWrapId } = require('./wrap-id');
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -30,9 +31,8 @@ async function initSchema() {
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
       gist_id VARCHAR(64) NOT NULL,
-      slug VARCHAR(128) NOT NULL UNIQUE,
+      slug CHAR(8) NOT NULL UNIQUE,
       kind VARCHAR(32) NOT NULL DEFAULT 'github',
-      theme VARCHAR(32) NOT NULL,
       data JSON NOT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -40,13 +40,12 @@ async function initSchema() {
     )
   `);
 
-  // Cross-kind routing/ticker metadata for the /<login>/<kindCode>/<year> publish flow
-  // (skill-driven, via POST /api/wraps). Kept separate from `wrapped_pages` (the
-  // slug-based, dashboard-paste flow) so each kind can own its own payload table without
-  // this one ever needing to change. Keyed on the publisher's numeric GitHub account id,
-  // which survives renames; `login` is the account's current login (GitHub casing), kept
-  // for routing and refreshed on every publish. Its collation is explicitly case-insensitive
-  // (GitHub logins are), so lookups by login use the index whatever the server default is.
+  // Cross-kind metadata for wraps published by the skill (POST /api/wraps), served at
+  // /w/<slug>. Kept separate from `wrapped_pages` (the dashboard-paste flow) so each kind
+  // can own its own payload table without this one ever needing to change. Keyed on the
+  // publisher's numeric GitHub account id, which survives renames; `slug` is the wrap's
+  // random public ID (src/wrap-id.js), kept across republishes; `login` is the account's
+  // current login (GitHub casing), shown in the homepage ticker and refreshed on publish.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wrap_profiles (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -54,11 +53,11 @@ async function initSchema() {
       github_id BIGINT UNSIGNED NOT NULL,
       login VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
       year INT NOT NULL,
-      theme VARCHAR(32) NOT NULL,
+      slug CHAR(8) NOT NULL UNIQUE,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY kind_github_year (kind, github_id, year),
-      KEY kind_login_year (kind, login, year),
+      KEY login_account (login, github_id, updated_at),
       KEY updated_at (updated_at)
     )
   `);
@@ -94,6 +93,95 @@ async function initSchema() {
       KEY expires_at (expires_at)
     )
   `);
+
+  await migrateSchema();
+}
+
+// CREATE TABLE IF NOT EXISTS doesn't touch tables that already exist, so bring older ones
+// to the current shape here: tables from before wraps moved to random /w/<id> URLs have
+// login-based wrapped_pages slugs and no wrap_profiles.slug, and tables from before themes
+// were picked per view have a theme column. Every step checks first, so this is a no-op on
+// a database that's already current.
+async function migrateSchema() {
+  // Every step is check-then-alter, so serialize migrations across processes starting at
+  // once. GET_LOCK is per connection, so all of it runs on one connection.
+  const conn = await pool.getConnection();
+  try {
+    const [[{ locked }]] = await conn.query("SELECT GET_LOCK('wr4pped_migrate', 60) AS locked");
+    if (locked !== 1) throw new Error('Timed out waiting for the schema migration lock');
+    try {
+      await migrateWithConnection(conn);
+    } finally {
+      // Don't let a failed release (e.g. a dropped connection) hide the migration's own error;
+      // the lock goes away with the connection anyway.
+      await conn.query("SELECT RELEASE_LOCK('wr4pped_migrate')").catch(() => {});
+    }
+  } finally {
+    conn.release();
+  }
+}
+
+async function migrateWithConnection(conn) {
+  const columnInfo = async (table, column) => {
+    const [[row]] = await conn.query(
+      `SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+      [table, column]
+    );
+    return row;
+  };
+
+  // Gives every row whose slug isn't a current-format ID a fresh one, keeping updated_at.
+  const backfill = async (table) => {
+    const [rows] = await conn.query(`SELECT id, slug FROM ${table}`);
+    for (const row of rows) {
+      if (typeof row.slug === 'string' && WRAP_ID_RE.test(row.slug)) continue;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await conn.query(`UPDATE ${table} SET slug = ?, updated_at = updated_at WHERE id = ?`, [
+            await unusedWrapId(conn),
+            row.id,
+          ]);
+          break;
+        } catch (err) {
+          if (err && err.code === 'ER_DUP_ENTRY' && attempt < 5) continue;
+          throw err;
+        }
+      }
+    }
+  };
+
+  if (!(await columnInfo('wrap_profiles', 'slug'))) {
+    await conn.query('ALTER TABLE wrap_profiles ADD COLUMN slug CHAR(8) NULL UNIQUE AFTER year');
+  }
+  // kind_login_year served the old /<login>/gh/<year> route. The recent-wraps feed looks
+  // rows up by login and account instead (see /api/wraps/recent), so swap in that index.
+  const hasIndex = async (name) => {
+    const [[row]] = await conn.query(
+      `SELECT 1 AS present FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wrap_profiles' AND INDEX_NAME = ?
+       LIMIT 1`,
+      [name]
+    );
+    return Boolean(row);
+  };
+  if (await hasIndex('kind_login_year')) await conn.query('ALTER TABLE wrap_profiles DROP INDEX kind_login_year');
+  if (!(await hasIndex('login_account'))) {
+    await conn.query('ALTER TABLE wrap_profiles ADD KEY login_account (login, github_id, updated_at)');
+  }
+
+  for (const table of ['wrap_profiles', 'wrapped_pages']) {
+    const info = await columnInfo(table, 'slug');
+    if (info.type.toLowerCase() === 'char(8)' && info.nullable === 'NO') continue;
+    await backfill(table);
+    await conn.query(`ALTER TABLE ${table} MODIFY slug CHAR(8) NOT NULL`);
+  }
+
+  // Wraps used to store a theme picked at publish time; pages now pick one on every view
+  // (src/routes/public.js), so the column is gone.
+  for (const table of ['wrap_profiles', 'wrapped_pages']) {
+    if (await columnInfo(table, 'theme')) await conn.query(`ALTER TABLE ${table} DROP COLUMN theme`);
+  }
 }
 
 module.exports = { pool, initSchema };

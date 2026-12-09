@@ -11,4 +11,4 @@ Publishing requires logging in with GitHub (identity only — no account scopes 
 
 ## Examples
 
-- A published dashboard lives at `/w/<slug>` — a unique link per published gist.
+- A published dashboard lives at `/w/<id>`, where `<id>` is 8 random characters, so the link doesn't include the publisher's username.

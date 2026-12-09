@@ -113,6 +113,7 @@ body.home {
   --bg: #05070D;
   --cyan: #00E5FF;
   --magenta: #FF2BD6;
+  --orange: #FF9F1C;
   --ink: #E6FDFF;
   --muted: #8FA9B3;
   --panel: #0B1020;
@@ -346,3 +347,4 @@ body.home {
   border-radius: 50%;
 }
 .home .tile-year { color: var(--magenta); font-size: 0.85rem; }
+.home .tile-theme { color: var(--orange); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; }

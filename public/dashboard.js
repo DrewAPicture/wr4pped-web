@@ -25,7 +25,7 @@ function renderPages(pages) {
       <div class="card page-row" data-id="${esc(p.id)}">
         <div>
           <a href="/w/${esc(encodeURIComponent(p.slug))}" target="_blank" rel="noopener">/w/${esc(p.slug)}</a>
-          <div style="color:#9bb89b;font-size:0.85rem;">${esc(p.kind)} &middot; ${esc(p.theme)}</div>
+          <div style="color:#9bb89b;font-size:0.85rem;">${esc(p.kind)}</div>
         </div>
         <button class="btn danger" data-delete="${esc(p.id)}" style="padding:6px 12px;">Unpublish</button>
       </div>`

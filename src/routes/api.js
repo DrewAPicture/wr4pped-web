@@ -33,42 +33,44 @@ router.post('/publish', requireAuth, async (req, res) => {
     const kind = validateWrappedBlob(blob);
     assertKnownKind(kind);
 
-    const [[existing]] = await pool.query(
-      'SELECT id, slug, theme FROM wrapped_pages WHERE user_id = ? AND gist_id = ?',
-      [req.user.userId, gistId]
-    );
-
+    const data = JSON.stringify(blob);
+    const themes = themesForKind(kind);
     let theme;
     let slug;
-    if (existing) {
-      theme = existing.theme;
-      slug = existing.slug;
-      await pool.query('UPDATE wrapped_pages SET data = ?, updated_at = NOW() WHERE id = ?', [
-        JSON.stringify(blob),
-        existing.id,
-      ]);
-    } else {
-      const themes = themesForKind(kind);
+    for (let attempt = 1; ; attempt++) {
+      const [[existing]] = await pool.query(
+        'SELECT id, slug, theme FROM wrapped_pages WHERE user_id = ? AND gist_id = ?',
+        [req.user.userId, gistId]
+      );
+      if (existing) {
+        // A republish of the same gist keeps its ID and theme.
+        theme = existing.theme;
+        slug = existing.slug;
+        await pool.query('UPDATE wrapped_pages SET data = ?, updated_at = NOW() WHERE id = ?', [data, existing.id]);
+        break;
+      }
       theme = themes[crypto.randomInt(themes.length)];
-      for (let attempt = 1; ; attempt++) {
-        slug = await unusedWrapId(pool);
-        try {
-          await pool.query(
-            `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, theme, data)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [req.user.userId, gistId, slug, kind, theme, JSON.stringify(blob)]
-          );
-          break;
-        } catch (err) {
-          if (err && err.code === 'ER_DUP_ENTRY' && attempt < INSERT_ATTEMPTS) continue;
-          throw err;
-        }
+      slug = await unusedWrapId(pool);
+      try {
+        await pool.query(
+          `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, theme, data)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [req.user.userId, gistId, slug, kind, theme, data]
+        );
+        break;
+      } catch (err) {
+        // Either the ID was taken meanwhile or a concurrent publish of the same gist won
+        // the insert; the next pass picks a new ID or finds that row and updates it.
+        if (err && err.code === 'ER_DUP_ENTRY' && attempt < INSERT_ATTEMPTS) continue;
+        throw err;
       }
     }
 
     res.json({ slug, url: `/w/${slug}`, theme, kind });
   } catch (err) {
     console.error('Publish failed:', err);
+    // Database errors are ours, not the user's, and their messages name tables and keys.
+    if (err && err.sqlState) return res.status(500).json({ error: 'Something went wrong' });
     res.status(400).json({ error: err.message || 'Failed to publish gist' });
   }
 });
@@ -386,7 +388,17 @@ router.get('/wraps/recent', async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const [rows] = await pool.query(
-      'SELECT kind, login, year, slug, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
+      // A login can pass to another account after a rename. Leave out rows whose login a
+      // different account has published under more recently, so a wrap is never shown
+      // under someone else's name and avatar. login's collation is case-insensitive.
+      `SELECT wp.kind, wp.login, wp.year, wp.slug, wp.updated_at
+       FROM wrap_profiles wp
+       WHERE NOT EXISTS (
+         SELECT 1 FROM wrap_profiles newer
+         WHERE newer.login = wp.login AND newer.github_id <> wp.github_id
+           AND newer.updated_at > wp.updated_at
+       )
+       ORDER BY wp.updated_at DESC LIMIT ?`,
       [limit]
     );
     const wraps = rows.map((r) => ({

@@ -38,7 +38,7 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
 
 `GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "url", "importedAt" }] }`.
 
-**Wrap URLs.** Every published wrap, from either flow, is served at `/w/<id>` through the same renderer, escaping and Content-Security-Policy. The ID is 8 characters from `23456789bcdfghjkmnpqrstvwxyz` (no `0`/`o`, `1`/`l`/`i` look-alikes and no vowels, so IDs can't spell words), drawn at random when a wrap is first published, so the URL never carries the publisher's login. IDs are unique across both wrap tables (`src/wrap-id.js`); a collision retries with a fresh ID.
+**Wrap URLs.** Every published wrap, from either flow, is served at `/w/<id>` through the same renderer, escaping and Content-Security-Policy. The ID is 8 characters from `23456789bcdfghjkmnpqrstvwxyz` (no `0`/`o`, `1`/`l`/`i` look-alikes and no vowels, so IDs can't spell words), drawn at random when a wrap is first published, so the URL never carries the publisher's login. A new ID is checked against both wrap tables (`src/wrap-id.js`), and a collision at insert retries with a fresh ID.
 
 Errors use `{ "error": { "code": "...", "message": "..." } }`:
 

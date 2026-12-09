@@ -103,8 +103,25 @@ async function initSchema() {
 // so bring them to the current shape here. Every step checks first, so this is a no-op on
 // a database that's already current.
 async function migrateToRandomSlugs() {
+  // Every step is check-then-alter, so serialize migrations across processes starting at
+  // once. GET_LOCK is per connection, so all of it runs on one connection.
+  const conn = await pool.getConnection();
+  try {
+    const [[{ locked }]] = await conn.query("SELECT GET_LOCK('wr4pped_migrate', 60) AS locked");
+    if (locked !== 1) throw new Error('Timed out waiting for the schema migration lock');
+    try {
+      await migrateWithConnection(conn);
+    } finally {
+      await conn.query("SELECT RELEASE_LOCK('wr4pped_migrate')");
+    }
+  } finally {
+    conn.release();
+  }
+}
+
+async function migrateWithConnection(conn) {
   const columnInfo = async (table, column) => {
-    const [[row]] = await pool.query(
+    const [[row]] = await conn.query(
       `SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
       [table, column]
@@ -112,14 +129,17 @@ async function migrateToRandomSlugs() {
     return row;
   };
 
-  // Gives every row whose slug isn't a current-format ID a fresh one.
+  // Gives every row whose slug isn't a current-format ID a fresh one, keeping updated_at.
   const backfill = async (table) => {
-    const [rows] = await pool.query(`SELECT id, slug FROM ${table}`);
+    const [rows] = await conn.query(`SELECT id, slug FROM ${table}`);
     for (const row of rows) {
       if (typeof row.slug === 'string' && WRAP_ID_RE.test(row.slug)) continue;
       for (let attempt = 1; ; attempt++) {
         try {
-          await pool.query(`UPDATE ${table} SET slug = ?, updated_at = updated_at WHERE id = ?`, [await unusedWrapId(pool), row.id]);
+          await conn.query(`UPDATE ${table} SET slug = ?, updated_at = updated_at WHERE id = ?`, [
+            await unusedWrapId(conn),
+            row.id,
+          ]);
           break;
         } catch (err) {
           if (err && err.code === 'ER_DUP_ENTRY' && attempt < 5) continue;
@@ -130,20 +150,21 @@ async function migrateToRandomSlugs() {
   };
 
   if (!(await columnInfo('wrap_profiles', 'slug'))) {
-    await pool.query('ALTER TABLE wrap_profiles ADD COLUMN slug CHAR(8) NULL UNIQUE AFTER year');
+    await conn.query('ALTER TABLE wrap_profiles ADD COLUMN slug CHAR(8) NULL UNIQUE AFTER year');
   }
-  const [[oldIndex]] = await pool.query(
-    `SELECT 1 FROM information_schema.STATISTICS
+  // The index served the old /<login>/gh/<year> route; nothing reads by login and year now.
+  const [[oldIndex]] = await conn.query(
+    `SELECT 1 AS present FROM information_schema.STATISTICS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wrap_profiles' AND INDEX_NAME = 'kind_login_year'
      LIMIT 1`
   );
-  if (oldIndex) await pool.query('ALTER TABLE wrap_profiles DROP INDEX kind_login_year');
+  if (oldIndex) await conn.query('ALTER TABLE wrap_profiles DROP INDEX kind_login_year');
 
   for (const table of ['wrap_profiles', 'wrapped_pages']) {
     const info = await columnInfo(table, 'slug');
     if (info.type.toLowerCase() === 'char(8)' && info.nullable === 'NO') continue;
     await backfill(table);
-    await pool.query(`ALTER TABLE ${table} MODIFY slug CHAR(8) NOT NULL`);
+    await conn.query(`ALTER TABLE ${table} MODIFY slug CHAR(8) NOT NULL`);
   }
 }
 

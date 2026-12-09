@@ -7,7 +7,8 @@ const { WRAP_ID_RE } = require('../wrap-id');
 const router = express.Router();
 
 // /w/<id> serves both kinds of published wrap: skill-published ones (wrap_profiles) and
-// dashboard-pasted ones (wrapped_pages). IDs are unique across both tables.
+// dashboard-pasted ones (wrapped_pages). New IDs are checked against both tables
+// (src/wrap-id.js), so a lookup in one then the other finds the right wrap.
 router.get(
   '/:slug',
   asyncHandler(async (req, res) => {

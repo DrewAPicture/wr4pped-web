@@ -16,8 +16,9 @@ function newWrapId() {
 }
 
 // Both wrap tables share the /w/<id> namespace, but each only has a unique key on its own
-// column. Returns an ID that neither table holds yet; the insert's unique key still catches
-// a race within one table, and the caller retries on ER_DUP_ENTRY.
+// column. Returns an ID that neither table holds yet. The insert's unique key catches a race
+// within one table (the caller retries on ER_DUP_ENTRY); two concurrent inserts into
+// different tables drawing the same ID is left to the odds (about 1 in 3.8e11).
 async function unusedWrapId(db) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = newWrapId();

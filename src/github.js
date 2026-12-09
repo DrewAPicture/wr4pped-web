@@ -137,20 +137,10 @@ function validateWrappedBlob(blob) {
   return kind;
 }
 
-// A GitHub login as it may appear in a /<login>/<kindCode>/<year> URL: letters, digits and
-// hyphens, plus "_" for Enterprise Managed User logins (handle_shortcode). Up to 64
-// characters, the blob schema's MAX_LOGIN, since EMU logins can exceed the classic 39.
+// A GitHub login as GitHub's API reports a gist owner: letters, digits and hyphens, plus
+// "_" for Enterprise Managed User logins (handle_shortcode). Up to 64 characters, the blob
+// schema's MAX_LOGIN, since EMU logins can exceed the classic 39.
 const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-
-// Short path segment identifying a kind in the /<login>/<kindCode>/<year> route scheme.
-// A future kind adds its own entry here rather than reusing or renaming an existing one.
-const KIND_CODES = { github: 'gh' };
-
-function kindCodeFor(kind) {
-  const code = KIND_CODES[kind];
-  if (!code) throw new Error(`No route code configured for kind "${kind}"`);
-  return code;
-}
 
 module.exports = {
   buildAuthorizeUrl,
@@ -160,7 +150,5 @@ module.exports = {
   fetchGist,
   extractJsonFile,
   validateWrappedBlob,
-  kindCodeFor,
-  KIND_CODES,
   GITHUB_LOGIN_RE,
 };

@@ -33,8 +33,8 @@ function contentSecurityPolicy(nonce) {
   ].join('; ');
 }
 
-// Renders a stored wrap into its theme template and sends it. Shared by /w/<slug>
-// and /<login>/<kindCode>/<year> so both get the same validation, escaping and CSP.
+// Renders a stored wrap into its theme template and sends it. Shared by both kinds of
+// /w/<slug> page so they get the same validation, escaping and CSP.
 function renderWrapPage(res, { kind, theme, data }) {
   // Data published before schema validation existed is checked again here,
   // so stored data that wouldn't pass today is never rendered.

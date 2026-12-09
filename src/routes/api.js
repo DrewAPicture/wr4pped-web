@@ -7,19 +7,18 @@ const {
   fetchGist,
   extractJsonFile,
   validateWrappedBlob,
-  kindCodeFor,
   GITHUB_LOGIN_RE,
 } = require('../github');
 const { assertKnownKind, themesForKind } = require('../templates');
 const asyncHandler = require('../async-handler');
 const { createRateLimiter } = require('../rate-limit');
+const { unusedWrapId } = require('../wrap-id');
 
 const router = express.Router();
 
-function slugify(login, gistId) {
-  const base = `${login}-${gistId.slice(0, 8)}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  return base;
-}
+// Tries at an insert that hits a duplicate key (a wrap ID taken by a concurrent publish, or
+// a racing first publish of the same wrap) before giving up.
+const INSERT_ATTEMPTS = 3;
 
 router.post('/publish', requireAuth, async (req, res) => {
   const { gist } = req.body || {};
@@ -51,12 +50,20 @@ router.post('/publish', requireAuth, async (req, res) => {
     } else {
       const themes = themesForKind(kind);
       theme = themes[crypto.randomInt(themes.length)];
-      slug = slugify(req.user.login, gistId);
-      await pool.query(
-        `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, theme, data)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [req.user.userId, gistId, slug, kind, theme, JSON.stringify(blob)]
-      );
+      for (let attempt = 1; ; attempt++) {
+        slug = await unusedWrapId(pool);
+        try {
+          await pool.query(
+            `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, theme, data)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [req.user.userId, gistId, slug, kind, theme, JSON.stringify(blob)]
+          );
+          break;
+        } catch (err) {
+          if (err && err.code === 'ER_DUP_ENTRY' && attempt < INSERT_ATTEMPTS) continue;
+          throw err;
+        }
+      }
     }
 
     res.json({ slug, url: `/w/${slug}`, theme, kind });
@@ -121,8 +128,7 @@ function hashesEqual(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
 
-// Trailing slashes are dropped so "https://wr4pped.dev/" doesn't yield "//<login>/..." URLs,
-// which the /<login>/<kindCode>/<year> route wouldn't match.
+// Trailing slashes are dropped so "https://wr4pped.dev/" doesn't yield "//w/..." URLs.
 function publicUrl(path) {
   return `${(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '')}${path}`;
 }
@@ -241,7 +247,8 @@ router.post(
 );
 
 // 4. Publish a blob with a publish code. The wrap is stored under the verified gist owner's
-// GitHub account id and current login; the code is consumed only when the publish commits.
+// GitHub account id and served at a random /w/<id> that a republish of the same kind and
+// year keeps; the code is consumed only when the publish commits.
 router.post(
   '/wraps',
   publishLimiter,
@@ -282,7 +289,7 @@ router.post(
     const dataJson = JSON.stringify(blob);
 
     // One attempt at the whole publish, as a transaction. Returns null if the code turned out
-    // to be already consumed, else whether an existing wrap was updated.
+    // to be already consumed, else the wrap's ID and whether an existing wrap was updated.
     const attemptPublish = async (connection) => {
       await connection.beginTransaction();
 
@@ -299,13 +306,15 @@ router.post(
       }
 
       const [[existing]] = await connection.query(
-        'SELECT id FROM wrap_profiles WHERE kind = ? AND github_id = ? AND year = ? FOR UPDATE',
+        'SELECT id, slug FROM wrap_profiles WHERE kind = ? AND github_id = ? AND year = ? FOR UPDATE',
         [kind, githubId, year]
       );
 
       let profileId;
+      let slug;
       if (existing) {
         profileId = existing.id;
+        slug = existing.slug;
         await connection.query('UPDATE wrap_profiles SET login = ?, updated_at = NOW() WHERE id = ?', [login, profileId]);
         // Upsert, so a profile whose data row is somehow missing gets one rather than
         // reporting success while the page 404s.
@@ -316,33 +325,24 @@ router.post(
       } else {
         const themes = themesForKind(kind);
         const theme = themes[crypto.randomInt(themes.length)];
+        slug = await unusedWrapId(connection);
         const [insertResult] = await connection.query(
-          'INSERT INTO wrap_profiles (kind, github_id, login, year, theme) VALUES (?, ?, ?, ?, ?)',
-          [kind, githubId, login, year, theme]
+          'INSERT INTO wrap_profiles (kind, github_id, login, year, slug, theme) VALUES (?, ?, ?, ?, ?, ?)',
+          [kind, githubId, login, year, slug, theme]
         );
         profileId = insertResult.insertId;
         await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [profileId, dataJson]);
       }
 
-      // Follow a rename: the account's other years move to its current login too, so every
-      // year of an account is served from the same URL. updated_at is kept so they don't jump
-      // to the top of the recent-wraps feed.
+      // Follow a rename: the account's other years show its current login in the ticker
+      // too. updated_at is kept so they don't jump to the top of the recent-wraps feed.
       await connection.query(
         'UPDATE wrap_profiles SET login = ?, updated_at = updated_at WHERE kind = ? AND github_id = ? AND id <> ?',
         [login, kind, githubId, profileId]
       );
 
-      // Any row, in any year, for the same login under a different GitHub account is stale:
-      // that account has since been renamed and this login now belongs to the verified
-      // publisher, so those rows would otherwise be served at the publisher's URLs. login's
-      // collation is case-insensitive; github_wrap_data rows go via ON DELETE CASCADE.
-      await connection.query(
-        'DELETE FROM wrap_profiles WHERE kind = ? AND login = ? AND github_id <> ?',
-        [kind, login, githubId]
-      );
-
       await connection.commit();
-      return { updated: Boolean(existing) };
+      return { slug, updated: Boolean(existing) };
     };
 
     const connection = await pool.getConnection();
@@ -356,7 +356,8 @@ router.post(
           await connection.rollback().catch(() => {});
           // SELECT ... FOR UPDATE on a missing row takes a gap lock, so two first-time
           // publishes (even for different accounts) can deadlock at their INSERTs, and two
-          // for the same account/year can hit a duplicate key. Both roll back cleanly with
+          // for the same account/year, or two drawing the same new wrap ID, can hit a
+          // duplicate key. All roll back cleanly with
           // the code unconsumed, so retry the whole transaction a couple of times here.
           const retryable = err && ['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK'].includes(err.code);
           if (retryable && attempt < PUBLISH_TX_ATTEMPTS) continue;
@@ -370,7 +371,7 @@ router.post(
       if (!outcome) return invalidCode();
 
       res.json({
-        url: publicUrl(`/${encodeURIComponent(login)}/${kindCodeFor(kind)}/${year}`),
+        url: publicUrl(`/w/${outcome.slug}`),
         importedAt: new Date().toISOString(),
         updated: outcome.updated,
       });
@@ -385,24 +386,16 @@ router.get('/wraps/recent', async (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const [rows] = await pool.query(
-      'SELECT kind, login, year, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
+      'SELECT kind, login, year, slug, updated_at FROM wrap_profiles ORDER BY updated_at DESC LIMIT ?',
       [limit]
     );
-    const wraps = [];
-    for (const r of rows) {
-      let kindCode;
-      try {
-        kindCode = kindCodeFor(r.kind);
-      } catch {
-        continue; // a row of a kind with no route can't be linked to; leave it out
-      }
-      wraps.push({
-        login: r.login,
-        year: r.year,
-        url: publicUrl(`/${encodeURIComponent(r.login)}/${kindCode}/${r.year}`),
-        importedAt: r.updated_at,
-      });
-    }
+    const wraps = rows.map((r) => ({
+      kind: r.kind,
+      login: r.login,
+      year: r.year,
+      url: publicUrl(`/w/${r.slug}`),
+      importedAt: r.updated_at,
+    }));
     res.json({ wraps });
   } catch (err) {
     console.error('Listing recent wraps failed:', err);

@@ -6,7 +6,6 @@ const { initSchema } = require('./src/db');
 const authRoutes = require('./src/routes/auth');
 const apiRoutes = require('./src/routes/api');
 const publicRoutes = require('./src/routes/public');
-const wrapsRoutes = require('./src/routes/wraps');
 const { requireAuth } = require('./src/session');
 
 const app = express();
@@ -45,10 +44,6 @@ app.get('/dashboard', requireAuth, (req, res) => {
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
-
-// Registered last: a three-segment catch-all at the app root (/<login>/<kindCode>/<year>),
-// so it never shadows the more specific routes above.
-app.use('/', wrapsRoutes);
 
 // Last-resort handler for errors passed to next(), including rejected async handlers.
 // Client errors raised by middleware (bad JSON body, oversized body, malformed URL)

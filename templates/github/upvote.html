@@ -57,8 +57,8 @@ a, .a{color:var(--link); text-decoration:none}
 .tab-btn.active{background:#fff; color:var(--orangered); border:1px solid var(--head-line); border-bottom:1px solid #fff}
 .tab-btn:focus-visible{outline:1px dotted #000}
 .userbox{
-  position:absolute; right:0; bottom:0; background:#eff7ff; padding:4px 8px; font-size:11px; border-top-left-radius:7px;
-  white-space:nowrap; max-width:60%; overflow:hidden; text-overflow:ellipsis;
+  margin-left:auto; align-self:flex-end; background:#eff7ff; padding:4px 8px; font-size:11px; border-top-left-radius:7px;
+  white-space:nowrap; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis;
 }
 .userbox .user{color:var(--link)}
 .userbox .karma{font-weight:bold; color:#000}
@@ -120,7 +120,6 @@ a, .a{color:var(--link); text-decoration:none}
 /* stat tiles -> ranked posts. The number is the score, the label the title. */
 .bento{display:flex; flex-direction:column; counter-reset:rank var(--rank-start, 0)}
 #activity-bento{--rank-start:6}
-#code-bento{--rank-start:14}
 .tile{
   counter-increment:rank;
   display:grid; grid-template-columns:22px minmax(46px,auto) minmax(0,1fr); column-gap:8px; align-items:start;
@@ -128,8 +127,8 @@ a, .a{color:var(--link); text-decoration:none}
 }
 .tile::before{content:counter(rank); grid-column:1; grid-row:1 / span 6; color:#c6c6c6; font-size:15px; text-align:right; padding-top:15px}
 .tile > .num, .tile .row > .num, .tile .left > .num{
-  grid-column:2; text-align:center; font-weight:bold; font-size:13px; color:#c6c6c6; white-space:nowrap;
-  display:flex; flex-direction:column; align-items:center; line-height:1.15; color:#646464;
+  grid-column:2; text-align:center; font-weight:bold; font-size:13px; color:#c6c6c6; white-space:normal;
+  display:flex; flex-direction:column; align-items:center; line-height:1.15; color:#646464; max-width:140px; overflow-wrap:anywhere;
 }
 .tile .num::before{content:""; display:block; width:0; height:0; margin:0 auto 3px; border:7px solid transparent; border-top:0; border-bottom:9px solid #c6c6c6}
 .tile .num::after{content:""; display:block; width:0; height:0; margin:3px auto 0; border:7px solid transparent; border-bottom:0; border-top:9px solid #c6c6c6}
@@ -697,11 +696,12 @@ function wr4ppedNormalize(raw) {
 
     // ---- CODE tab ----
     var cb = document.getElementById('code-bento');
-    var addPct = Math.round((data.totals.linesAdded / (data.totals.linesAdded + data.totals.linesRemoved)) * 100);
+    var linesTot = data.totals.linesAdded + data.totals.linesRemoved;
+    var addPct = linesTot ? Math.round((data.totals.linesAdded / linesTot) * 100) : 0;
     cb.appendChild(el(
       '<div class="tile c3"><div class="lines-tile">' +
         '<div class="lines-row"><span class="add">+'+fmt(data.totals.linesAdded)+'</span><span class="rem">-'+fmt(data.totals.linesRemoved)+'</span></div>' +
-        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(100-addPct)+'%"></div></div>' +
+        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(linesTot ? 100-addPct : 0)+'%"></div></div>' +
         '<div class="net">Net '+(data.totals.netLines>=0?'+':'')+fmt(data.totals.netLines)+' lines · deletion ratio '+pct(data.averages.deletionRatio)+'</div>' +
       '</div></div>'
     ));
@@ -741,6 +741,7 @@ function wr4ppedNormalize(raw) {
     document.getElementById('banner-score').textContent = fmt(data.totals.commits);
     document.getElementById('side-readers').textContent = fmt(data.totals.contributions);
     document.getElementById('side-online').textContent = fmt(data.totals.activeDays);
+    document.getElementById('code-bento').style.setProperty('--rank-start', String(6 + document.querySelectorAll('#activity-bento .tile').length));
     document.querySelectorAll('.bento .tile').forEach(function(t){
       var tag = document.createElement('div');
       tag.className = 'tagline';

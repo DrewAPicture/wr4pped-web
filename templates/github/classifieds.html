@@ -603,11 +603,12 @@ function wr4ppedNormalize(raw) {
 
     // ---- CODE tab ----
     var cb = document.getElementById('code-bento');
-    var addPct = Math.round((data.totals.linesAdded / (data.totals.linesAdded + data.totals.linesRemoved)) * 100);
+    var linesTot = data.totals.linesAdded + data.totals.linesRemoved;
+    var addPct = linesTot ? Math.round((data.totals.linesAdded / linesTot) * 100) : 0;
     cb.appendChild(el(
       '<div class="tile c3"><div class="lines-tile">' +
         '<div class="lines-row"><span class="add">+'+fmt(data.totals.linesAdded)+'</span><span class="rem">-'+fmt(data.totals.linesRemoved)+'</span></div>' +
-        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(100-addPct)+'%"></div></div>' +
+        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(linesTot ? 100-addPct : 0)+'%"></div></div>' +
         '<div class="net">Net '+(data.totals.netLines>=0?'+':'')+fmt(data.totals.netLines)+' lines · deletion ratio '+pct(data.averages.deletionRatio)+'</div>' +
       '</div></div>'
     ));

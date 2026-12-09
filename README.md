@@ -36,7 +36,7 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
    The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its `/w/<id>` URL. The ticker shows the owner's current GitHub login, refreshed for all of the account's years on each publish. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
 5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether publishing succeeded or not.
 
-`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "url", "importedAt" }] }`.
+`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "theme", "url", "importedAt" }] }`. `theme` is picked at random per entry and `url` pins it with `?theme=`.
 
 **Wrap URLs.** Every published wrap, from either flow, is served at `/w/<id>` through the same renderer, escaping and Content-Security-Policy. The ID is 8 characters from `23456789bcdfghjkmnpqrstvwxyz` (no `0`/`o`, `1`/`l`/`i` look-alikes and no vowels, so IDs can't spell words), drawn at random when a wrap is first published, so the URL never carries the publisher's login. A new ID is checked against both wrap tables (`src/wrap-id.js`), and a collision at insert retries with a fresh ID.
 

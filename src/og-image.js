@@ -36,7 +36,7 @@ function loadAssets() {
   if (!assets) {
     assets = {
       satori: require('satori').default,
-      Resvg: require('@resvg/resvg-js').Resvg,
+      renderSvg: require('@resvg/resvg-js').renderAsync,
       fonts: [
         { name: 'JetBrains Mono', data: fs.readFileSync(path.join(ASSETS, 'fonts', 'JetBrainsMono-Regular.ttf')), weight: 400, style: 'normal' },
         { name: 'JetBrains Mono', data: fs.readFileSync(path.join(ASSETS, 'fonts', 'JetBrainsMono-Bold.ttf')), weight: 700, style: 'normal' },
@@ -57,13 +57,18 @@ function img(src, width, height) {
   return { type: 'img', props: { src, width, height, style: { width, height } } };
 }
 
+// JetBrains Mono glyphs are 0.6em wide, so shrink text that wouldn't fit in `width` px.
+function fitFont(text, max, width) {
+  return Math.max(12, Math.min(max, Math.floor(width / (String(text).length * 0.6))));
+}
+
 const fmt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0');
 
 function stat(value, label, color) {
   return h(
     'div',
     { flexDirection: 'column', padding: '16px 22px', background: C.panel, border: `2px solid ${C.border}`, borderRadius: 14, flexGrow: 1, flexBasis: 0, minWidth: 0 },
-    h('div', { fontSize: 40, fontWeight: 700, color }, value),
+    h('div', { fontSize: fitFont(value, 40, 205), fontWeight: 700, color }, value),
     h('div', { fontSize: 20, color: C.dim, marginTop: 4 }, label)
   );
 }
@@ -119,7 +124,7 @@ function card(data) {
     h(
       'div',
       { flexDirection: 'column', marginTop: 18 },
-      h('div', { fontSize: 60, fontWeight: 700, color: C.ink }, `@${data.login}`),
+      h('div', { fontSize: fitFont(`@${data.login}`, 60, 1088), fontWeight: 700, color: C.ink }, `@${data.login}`),
       h('div', { fontSize: 32, color: C.magenta, marginTop: 4 }, `${data.year} in code`)
     ),
     // Stats
@@ -137,9 +142,10 @@ function card(data) {
 }
 
 async function renderPng(data) {
-  const { satori, Resvg, fonts } = loadAssets();
+  const { satori, renderSvg, fonts } = loadAssets();
   const svg = await satori(card(data), { width: WIDTH, height: HEIGHT, fonts });
-  return new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
+  // renderAsync rasterizes off the main thread, so a first render doesn't stall requests.
+  return (await renderSvg(svg, { fitTo: { mode: 'width', value: WIDTH } })).asPng();
 }
 
 // Hash of the stored data: part of the cache key and of the og:image URL, so social sites

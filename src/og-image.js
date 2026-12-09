@@ -11,8 +11,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const satori = require('satori').default;
-const { Resvg } = require('@resvg/resvg-js');
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -31,11 +29,14 @@ const C = {
   dim: '#7A8BA8',
 };
 
-// Loaded on first use, so a missing asset can't stop the app from starting.
+// Loaded on first use, so a missing asset or a renderer that can't load on this host
+// (resvg is a native binding) only breaks /w/<id>/og.png, never the app's startup.
 let assets;
 function loadAssets() {
   if (!assets) {
     assets = {
+      satori: require('satori').default,
+      Resvg: require('@resvg/resvg-js').Resvg,
       fonts: [
         { name: 'JetBrains Mono', data: fs.readFileSync(path.join(ASSETS, 'fonts', 'JetBrainsMono-Regular.ttf')), weight: 400, style: 'normal' },
         { name: 'JetBrains Mono', data: fs.readFileSync(path.join(ASSETS, 'fonts', 'JetBrainsMono-Bold.ttf')), weight: 700, style: 'normal' },
@@ -136,7 +137,8 @@ function card(data) {
 }
 
 async function renderPng(data) {
-  const svg = await satori(card(data), { width: WIDTH, height: HEIGHT, fonts: loadAssets().fonts });
+  const { satori, Resvg, fonts } = loadAssets();
+  const svg = await satori(card(data), { width: WIDTH, height: HEIGHT, fonts });
   return new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH } }).render().asPng();
 }
 

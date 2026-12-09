@@ -1,0 +1,776 @@
+<title>GitHub Wr4pped | Profile</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: same data as the other templates, laid out as a mid-2000s social-network profile page:
+   dark-blue top bar and light-blue nav, a two-column profile (photo card, "Contacting" box with the
+   badges, details table on the left; extended-network box, blurbs and a Top 8 of languages on the
+   right) on a customized glittery background. Tiny Verdana, blue table headers, orange section bars.
+   Original CSS only: no real logos, icons or site artwork. */
+:root{
+  --navy:#003399;
+  --nav:#6698cb;
+  --box-line:#6699cc;
+  --box-head:#6699cc;
+  --cell-label:#b1d0f0;
+  --cell-value:#d5e8fb;
+  --label-text:#336699;
+  --orange:#ff6600;
+  --orange-bg:#ffcc99;
+  --link:#003399;
+  --text:#000000;
+  --muted:#555555;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; color:var(--text);
+  font:11px/1.35 verdana, arial, helvetica, sans-serif;
+  background-color:#14001f;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,0.9) 0 1px, transparent 2px),
+    radial-gradient(circle at 70% 65%, rgba(255,105,180,0.9) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 45% 85%, rgba(255,255,255,0.6) 0 1px, transparent 2px),
+    repeating-linear-gradient(45deg, rgba(255,20,147,0.18) 0 14px, rgba(0,0,0,0) 14px 28px);
+  background-size:60px 60px, 90px 90px, 40px 40px, auto;
+  padding-left:max(10px, env(safe-area-inset-left, 0px)); padding-right:max(10px, env(safe-area-inset-right, 0px));
+  padding-block:0 40px; overflow-x:hidden;
+}
+a, .a{color:var(--link); text-decoration:none}
+.wrap{max-width:720px; margin:0 auto; position:relative; z-index:1; background:#fff; border:1px solid #000; border-top:none}
+
+.topbar{background:var(--navy); color:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; flex-wrap:wrap}
+.topbar .logo{font:bold 22px/1 arial, sans-serif; letter-spacing:-1px; color:#fff}
+.topbar .logo span{font-weight:normal; color:#c6dcf5}
+.topbar .logo small{font:10px verdana, sans-serif; letter-spacing:0; color:#c6dcf5; margin-left:4px}
+.topbar .search{display:flex; align-items:center; gap:4px; font-size:10px}
+.topbar .search .field{background:#fff; color:#888; width:120px; padding:2px 4px; border:1px solid #7f9db9}
+.topbar .search .go{background:#ddd; color:#000; border:1px solid #888; padding:1px 5px}
+.tabbar{background:var(--nav); display:flex; flex-wrap:wrap; align-items:center; padding:3px 6px; gap:0 2px; border-top:1px solid #9cbde0}
+.tab-btn, .tabbar .fake{
+  background:none; border:none; color:#fff; font:bold 11px verdana, sans-serif; padding:2px 4px; cursor:pointer;
+}
+.tabbar .fake{font-weight:normal; cursor:default; color:#e6effa}
+.tabbar .pipe{color:#c6dcf5}
+.tab-btn:hover{text-decoration:underline}
+.tab-btn.active{color:#ffff99; text-decoration:underline}
+.tab-btn:focus-visible{outline:1px dotted #fff}
+
+.profile{display:grid; grid-template-columns:280px minmax(0,1fr); gap:14px; padding:12px 10px}
+@media (max-width:620px){.profile{grid-template-columns:1fr}}
+.col{min-width:0; display:flex; flex-direction:column; gap:12px}
+
+/* profile card */
+.banner{display:block}
+.banner h1{margin:0 0 6px; font:bold 17px arial, sans-serif; overflow-wrap:anywhere}
+.card{display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px}
+.photo{
+  width:110px; height:130px; border:1px solid #999; display:grid; place-items:center;
+  background:linear-gradient(160deg, #ff7ac6, #7a5cff 60%, #2fd0ff); color:#fff;
+  font:bold 54px/1 "Trebuchet MS", arial, sans-serif; text-shadow:2px 2px 0 rgba(0,0,0,0.35);
+}
+.card .facts{font-size:11px; color:#333; line-height:1.5; min-width:0}
+.card .quote{font-style:italic; margin-bottom:6px}
+.card .sub{color:#333; overflow-wrap:anywhere}
+.status{color:#000}
+.online{display:inline-flex; align-items:center; gap:4px; font-weight:bold; color:#ff9900; margin-top:4px}
+.online::before{content:""; width:9px; height:9px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #b6ff8a, #2f9e00); box-shadow:0 0 4px #6f0; animation:online 1.2s steps(1) infinite}
+@keyframes online{50%{opacity:.35}}
+.mood{margin-top:8px}
+.viewmy{margin-top:8px; font-size:10px}
+.viewmy b{color:var(--orange)}
+
+.player{border:1px solid #999; background:linear-gradient(#f4f4f4, #d6d6d6); padding:5px 6px; display:flex; align-items:center; gap:6px; font-size:10px}
+.player .btn{width:16px; height:14px; border:1px solid #777; background:#eee; display:grid; place-items:center; font-size:8px; flex:none}
+.player .track{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.player .bar{height:4px; background:#bbb; margin-top:3px; position:relative}
+.player .bar::after{content:""; position:absolute; left:0; top:0; bottom:0; width:38%; background:var(--nav)}
+
+/* blue boxes (left column) */
+.box{border:1px solid var(--box-line)}
+.box .head{background:var(--box-head); color:#fff; font-weight:bold; font-size:11px; padding:3px 6px; overflow-wrap:anywhere}
+.box .body{padding:6px}
+.badge-row{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.badge{display:flex; align-items:center; gap:5px; cursor:pointer; min-width:0; padding:2px}
+.badge:hover .id{text-decoration:underline}
+.badge:focus-visible{outline:1px dotted #000}
+.badge .glyph{font-size:15px; flex:none}
+.badge .info{min-width:0}
+.badge .id{font-weight:bold; color:var(--link); font-size:10px; overflow-wrap:anywhere}
+.badge .meta{font-size:9px; color:var(--muted)}
+.details{width:100%; border-collapse:separate; border-spacing:2px}
+.details td{padding:3px 5px; vertical-align:top; font-size:11px}
+.details td:first-child{background:var(--cell-label); color:var(--label-text); font-weight:bold; width:42%}
+.details td:last-child{background:var(--cell-value); overflow-wrap:anywhere}
+
+/* right column */
+.network{border:1px solid #000; padding:10px; text-align:center; font:bold 15px arial, sans-serif; overflow-wrap:anywhere}
+.section-head{background:var(--orange-bg); color:var(--orange); font-weight:bold; font-size:11px; padding:3px 6px; margin:12px 0 4px; overflow-wrap:anywhere}
+.section-head:first-child{margin-top:0}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* stat tiles -> rows of the blue interests table */
+.bento{display:flex; flex-direction:column; gap:2px; border:1px solid var(--box-line); padding:2px}
+.tile{
+  display:grid; grid-template-columns:38% minmax(0,1fr); grid-auto-flow:row dense; column-gap:2px; row-gap:0;
+  background:linear-gradient(90deg, var(--cell-label) 0 38%, #fff 38% calc(38% + 2px), var(--cell-value) calc(38% + 2px));
+  min-width:0;
+}
+.tile .label{grid-column:1; color:var(--label-text); font-weight:bold; font-size:11px; padding:4px 6px}
+.tile .num{grid-column:2; padding:4px 6px 0; font-size:11px; color:#000; overflow-wrap:anywhere}
+.tile .sub, .tile .range{grid-column:2; padding:0 6px 4px; font-size:10px; color:var(--muted)}
+.tile .num:last-child{padding-bottom:4px}
+.tile.hero .num, .tile.amber .num{font-weight:bold; color:#cc0066}
+.tile .row, .tile .left{display:contents !important}
+.tile.stacked .row .num, .tile.two-col .left .num{padding-bottom:4px}
+.tile:has(.lines-tile)::before{content:"Lines changed"; grid-column:1; color:var(--label-text); font-weight:bold; padding:4px 6px}
+.lines-tile{grid-column:2; padding:4px 6px; display:flex; flex-direction:column; gap:4px}
+.lines-tile .lines-row{display:flex; gap:10px; font-weight:bold}
+.lines-tile .add{color:#008800}
+.lines-tile .rem{color:#cc0000}
+.split-bar{height:7px; display:flex; border:1px solid #999; background:#fff}
+.split-bar .seg-add{background:#66cc33}
+.split-bar .seg-rem{background:#ff6666}
+.lines-tile .net{font-size:10px; color:var(--muted)}
+.note{font-size:11px; color:var(--muted); padding:8px 10px}
+
+/* Top 8 */
+.friends-count{font-size:11px; margin:4px 2px 6px}
+.friends-count b{color:#cc0066}
+.top8{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px 6px; padding:0 2px}
+.friend{text-align:center; min-width:0}
+.friend .fname{font-size:10px; color:var(--link); font-weight:bold; overflow-wrap:anywhere; display:block; min-height:2.6em}
+.friend .fpic{width:100%; max-width:84px; margin:0 auto; aspect-ratio:1; border:1px solid #999; display:grid; place-items:center; color:#fff; font:bold 18px/1 "Trebuchet MS", arial, sans-serif; text-shadow:1px 1px 0 rgba(0,0,0,0.4)}
+.friend .fshare{font-size:9px; color:var(--muted); margin-top:2px}
+.viewall{text-align:right; font-size:10px; margin-top:6px}
+
+/* bookends + payload -> friends comments */
+.bookends{display:flex; flex-direction:column; gap:2px}
+.bookend, .payload{display:grid; grid-template-columns:70px minmax(0,1fr); gap:2px; background:var(--cell-value); min-width:0}
+.bookend::before, .payload::before{
+  content:""; grid-row:1 / span 2; background:#fff; margin:4px; height:58px;
+  background-image:linear-gradient(135deg, #ffb3d9, #b3d1ff);
+  border:1px solid #999;
+}
+.payload{margin-top:2px}
+.payload::before{background-image:linear-gradient(135deg, #ffe08a, #ff9f5a)}
+.bookend .tag, .payload .tag{grid-column:2; background:var(--cell-label); color:#cc0066; font-weight:bold; padding:3px 6px; font-size:10px}
+.bookend .date, .payload .big{grid-column:2; padding:4px 6px 8px; font-size:11px}
+.payload .big{font-weight:bold}
+
+/* heatmap + weekday split */
+.lang-scan{border:1px solid var(--box-line); padding:8px}
+.lang-split-bar{height:12px; display:flex; border:1px solid #999}
+.lang-split-bar .seg{height:100%; cursor:default}
+.lang-legend{display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:6px}
+.lang-legend .entry{display:flex; align-items:center; gap:4px; font-size:10px}
+.lang-legend .swatch{width:9px; height:9px; border:1px solid #666; flex:none}
+.lang-legend .lname{color:var(--link); font-weight:bold}
+.lang-legend .lpct{color:var(--muted)}
+.heat-scroll{overflow-x:auto; border:1px solid var(--box-line); padding:6px}
+.heat{display:grid; grid-auto-flow:column; grid-template-rows:repeat(7,8px); gap:2px; width:max-content}
+.heat .cell{width:8px; height:8px; background:#eef4fb; cursor:pointer}
+.heat .cell:hover, .heat .cell:focus-visible{outline:1px solid #000}
+.heat .cell[data-l="1"]{background:#b1d0f0}
+.heat .cell[data-l="2"]{background:#6699cc}
+.heat .cell[data-l="3"]{background:#ff99cc}
+.heat .cell[data-l="4"]{background:#cc0066}
+.heat-legend{display:flex; align-items:center; gap:3px; font-size:10px; color:var(--muted); margin-top:4px}
+.heat-legend .cell{width:8px; height:8px}
+.heat-readout{margin-top:6px; background:var(--cell-value); padding:4px 6px; font-size:11px; min-height:18px}
+.heat-readout .hint{color:var(--muted)}
+
+.ai-table{display:flex; flex-direction:column; gap:2px; border:1px solid var(--box-line); padding:2px}
+.ai-row{display:grid; grid-template-columns:38% minmax(0,1fr); gap:2px; font-size:11px}
+.ai-row .name{background:var(--cell-label); color:var(--label-text); font-weight:bold; padding:3px 6px}
+.ai-row .right{background:var(--cell-value); padding:3px 6px; display:flex; gap:10px}
+.ai-row .pct{color:var(--muted)}
+
+.accordion{margin:0 10px; border:1px solid var(--box-line)}
+.accordion summary{background:var(--box-head); color:#fff; font-weight:bold; padding:3px 6px; cursor:pointer}
+.accordion .notes{padding:6px; font-size:10px; color:#333; line-height:1.5}
+.accordion .notes div{margin-bottom:4px}
+.accordion .notes div::before{content:"» "; color:var(--orange)}
+
+/* modal */
+.modal-overlay{position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:50; display:flex; align-items:center; justify-content:center; padding:20px}
+.modal-overlay[hidden]{display:none}
+.modal{background:#fff; border:1px solid var(--box-line); max-width:420px; width:100%; max-height:80vh; overflow-y:auto; position:relative; font-size:11px}
+.modal h2{margin:0; background:var(--box-head); color:#fff; font-size:12px; padding:4px 60px 4px 8px}
+.modal .modal-sub{padding:6px 8px 0; color:var(--muted)}
+.modal .close-btn{position:absolute; top:2px; right:4px; background:#fff; border:1px solid var(--navy); color:var(--navy); font:bold 10px verdana, sans-serif; padding:1px 5px; cursor:pointer}
+.tier-list{display:flex; flex-direction:column; gap:2px; padding:8px}
+.tier-row{display:grid; grid-template-columns:55% minmax(0,1fr); gap:2px}
+.tier-row .tier-name{background:var(--cell-label); color:var(--label-text); font-weight:bold; padding:4px 6px}
+.tier-row .tier-range{background:var(--cell-value); padding:4px 6px}
+.tier-row.current .tier-name{background:var(--orange-bg); color:var(--orange)}
+.tier-row.current .tier-range{background:#ffe6cc}
+.tier-row .tier-mark{color:#cc0066; font-weight:bold; margin-left:6px}
+.pie-wrap{display:flex; flex-direction:column; align-items:center; gap:10px}
+.pie-svg{width:160px; height:160px}
+.pie-svg path, .pie-svg circle{stroke:#fff; stroke-width:1}
+.pie-legend{display:flex; flex-direction:column; gap:2px; width:100%}
+.pie-legend .entry{display:flex; align-items:baseline; gap:6px; background:var(--cell-value); padding:3px 6px}
+.pie-legend .swatch{width:9px; height:9px; border:1px solid #666; flex:none}
+.pie-legend .lname{flex:1; font-weight:bold; color:var(--link); overflow-wrap:anywhere}
+.pie-legend .lname .lnet{display:block; font-weight:normal; font-size:9px; color:var(--muted)}
+
+.footer{border-top:1px solid #ccc; margin-top:14px; padding:8px 10px 10px; text-align:center; font-size:10px; color:var(--muted)}
+.footer .line{margin:3px 0}
+.footer .links span{color:var(--link); margin:0 4px}
+
+@media (prefers-reduced-motion: reduce){.online::before{animation:none}}
+</style>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="logo">wr4pped<span>space</span><small>a place for commits</small></div>
+    <div class="search"><span class="field">Search</span><span class="go">Go</span></div>
+  </div>
+  <div class="tabbar" role="tablist">
+    <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">Home</button><span class="pipe">|</span>
+    <button class="tab-btn" data-tab="activity" role="tab" aria-selected="false">Activity</button><span class="pipe">|</span>
+    <button class="tab-btn" data-tab="code" role="tab" aria-selected="false">Code</button><span class="pipe">|</span>
+    <span class="fake">Mail</span><span class="pipe">|</span><span class="fake">Blog</span><span class="pipe">|</span><span class="fake">Music</span><span class="pipe">|</span><span class="fake">Forum</span>
+  </div>
+
+  <div class="profile">
+    <div class="col">
+      <div class="banner">
+        <h1 class="js-login"></h1>
+        <div class="card">
+          <div class="photo" id="photo" aria-hidden="true"></div>
+          <div class="facts">
+            <div class="quote">"commit early, commit often"</div>
+            <div class="sub" id="banner-sub"></div>
+            <div class="status">Status: shipping</div>
+            <div class="online">Online Now!</div>
+            <div class="mood">Mood: caffeinated ☕</div>
+            <div class="viewmy"><b>View My:</b> <span class="a">Pics</span> | <span class="a">Repos</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="player" aria-hidden="true">
+        <span class="btn">▶</span><span class="btn">■</span>
+        <div class="track">git push (radio edit)<div class="bar"></div></div>
+      </div>
+      <div class="box">
+        <div class="head">Contacting <span class="js-login"></span></div>
+        <div class="body"><div class="badge-row" id="badges"></div></div>
+      </div>
+      <div class="box">
+        <div class="head"><span class="js-login"></span>'s Details</div>
+        <div class="body">
+          <table class="details" role="presentation">
+            <tr><td>Status:</td><td>Shipping</td></tr>
+            <tr><td>Here for:</td><td>Networking, Code review</td></tr>
+            <tr><td>Hometown:</td><td id="d-zone"></td></tr>
+            <tr><td>Member since:</td><td id="d-first"></td></tr>
+            <tr><td>Last login:</td><td id="d-last"></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="network"><span class="js-login"></span> is in your extended network</div>
+
+      <div class="tab-panel active" data-panel="overview">
+        <div class="section-head"><span class="js-login"></span>'s Blurbs</div>
+        <div class="bento" id="overview-bento"></div>
+
+        <div class="section-head"><span class="js-login"></span>'s Friend Space</div>
+        <div class="friends-count"><span class="js-login"></span> has <b id="friend-count"></b> friends.</div>
+        <div class="top8" id="top8"></div>
+        <div class="viewall"><span class="a">View All of <span class="js-login"></span>'s Friends</span></div>
+
+        <div class="section-head"><span class="js-login"></span>'s Friends Comments</div>
+        <div class="bookends" id="bookends"></div>
+        <div class="payload" id="payload"></div>
+      </div>
+
+      <div class="tab-panel" data-panel="activity">
+        <div class="section-head">Latest Activity</div>
+        <div class="bento" id="activity-bento"></div>
+        <div class="section-head">Weekly Schedule</div>
+        <div class="lang-scan">
+          <div class="lang-split-bar" id="weekday-split-bar"></div>
+          <div class="lang-legend" id="weekday-legend"></div>
+        </div>
+        <div class="section-head">Calendar</div>
+        <div class="heat-scroll"><div class="heat" id="heat"></div></div>
+        <div class="heat-legend">less <span class="cell" style="background:#eef4fb"></span><span class="cell" style="background:#b1d0f0"></span><span class="cell" style="background:#6699cc"></span><span class="cell" style="background:#ff99cc"></span><span class="cell" style="background:#cc0066"></span> more</div>
+        <div class="heat-readout" id="heat-readout"><span class="hint">click a day to see what happened</span></div>
+      </div>
+
+      <div class="tab-panel" data-panel="code">
+        <div class="section-head">Code</div>
+        <div class="bento" id="code-bento"></div>
+        <div class="section-head">AI Co-authorship</div>
+        <div class="ai-table" id="ai-table"></div>
+      </div>
+    </div>
+  </div>
+
+  <details class="accordion">
+    <summary>Methodology notes</summary>
+    <div class="notes" id="notes"></div>
+  </details>
+
+  <div class="footer">
+    <div class="line links"><span>About</span>|<span>FAQ</span>|<span>Terms</span>|<span>Privacy</span>|<span>Safety Tips</span></div>
+    <div class="line" id="footer-session"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="close-btn" id="modal-close" aria-label="Close">close [x]</button>
+    <h2 id="modal-title"></h2>
+    <div class="modal-sub" id="modal-sub"></div>
+    <div class="tier-list" id="modal-tiers"></div>
+  </div>
+</div>
+
+<script type="application/json" id="wrapped-data">__DATA__</script>
+<script>
+// wr4pped:normalize:start
+// Turns a data blob (numbers, timestamps and enum IDs only) into the field
+// shape the theme templates render. Badge labels, day names and methodology
+// notes are hardcoded here. The only blob strings that reach the page are the
+// login and language names, which the server checks against strict formats
+// before rendering.
+// Canonical copy: wr4pped-web scripts/wr4pped-normalize.js. Run
+// `node scripts/sync-normalize.js` to copy it into every template, and keep the
+// wr4pped skill's templates identical.
+// The IANA zone a blob's times are shown in, or UTC when the blob has none or
+// this browser doesn't know it.
+function wr4ppedZone(name) {
+  if (!name) return 'UTC';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: name }); return name; } catch (e) { return 'UTC'; }
+}
+// "Jan 5, 2026 11:12 AM" for an ISO timestamp, in the blob's time zone, so
+// every viewer sees the author's local time.
+function wr4ppedFormatDateTime(iso, zone) {
+  if (!iso) return '—';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  var tz = wr4ppedZone(zone);
+  return d.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric', year: 'numeric' }) + ' ' +
+    d.toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+}
+function wr4ppedNormalize(raw) {
+  if (!raw) return raw;
+  var WLB = {
+    'wlb-warrior': 'WLB WARRIOR',
+    'weekend-opsec': 'WEEKEND OPSEC',
+    'side-quest-grinder': 'SIDE QUEST GRINDER',
+    'glutton-for-punishment': 'GLUTTON FOR PUNISHMENT'
+  };
+  var SCHEDULE = {
+    'night-owl': ['NIGHT OWL', 'NIGHT'],
+    'early-bird': ['EARLY BIRD', 'MORNING'],
+    'day-bee': ['DAY BEE', 'DAY']
+  };
+  var POLYGLOT = { specialist: 'SPECIALIST', generalist: 'GENERALIST', polyglot: 'POLYGLOT' };
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var NOTES = [
+    "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
+    'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
+    'Co-authored commits only count commits whose message carries a Co-authored-by trailer — this undercounts real pairing/collaboration that never got that trailer added.',
+    'AI co-authorship (Individual/Claude/Cursor/Codex) is matched by name/email pattern on co-author trailers and may miss a tool if its trailer format changes; Individual means no AI-tool trailer was found, not that no one else co-authored the commit.'
+  ];
+  // Own-property lookup, so an ID like "constructor" can't match a built-in.
+  function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
+  var year = raw.year;
+  var tz = wr4ppedZone(raw.timeZone);
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  // Calendar days are indexes into the year (0 = Jan 1), so no time zone applies.
+  // A missing or non-numeric index gives null, never "NaN-NaN-NaN".
+  function dayDate(i) {
+    if (typeof i !== 'number' || !isFinite(i)) return null;
+    var d = new Date(Date.UTC(year, 0, 1 + i));
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  }
+  function weekday(i) { return new Date(Date.UTC(year, 0, 1 + i)).getUTCDay(); }
+  // Unix seconds -> ISO 8601 in the blob's time zone, with its offset. The
+  // offset is worked out from the local wall-clock parts rather than with
+  // timeZoneName: 'longOffset', which older browsers don't support.
+  function localIso(ts) {
+    if (typeof ts !== 'number' || !isFinite(ts) || isNaN(new Date(ts * 1000).getTime())) return null;
+    var parts = {};
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date(ts * 1000)).forEach(function (p) { parts[p.type] = p.value; });
+    var hour = parts.hour === '24' ? '00' : parts.hour;
+    var wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +hour, +parts.minute, +parts.second);
+    var mins = Math.round((wall - Math.floor(ts) * 1000) / 60000);
+    var off = mins === 0 ? 'Z' : (mins < 0 ? '-' : '+') + pad(Math.floor(Math.abs(mins) / 60)) + ':' + pad(Math.abs(mins) % 60);
+    return parts.year + '-' + parts.month + '-' + parts.day + 'T' + hour + ':' + parts.minute + ':' + parts.second + off;
+  }
+  function span(s) {
+    if (!s) return { days: 0, startDate: null, endDate: null };
+    var days = typeof s.days === 'number' ? s.days : 0;
+    return { days: days, startDate: dayDate(s.start), endDate: days ? dayDate(s.start + days - 1) : dayDate(s.start) };
+  }
+
+  var out = {};
+  Object.keys(raw).forEach(function (k) { if (k !== '__proto__') out[k] = raw[k]; });
+  out.timeZone = tz;
+  out.generatedAt = localIso(raw.generatedAt);
+  out.calendar = (raw.calendar || []).map(function (c, i) { return { date: dayDate(i), count: c, weekday: weekday(i) }; });
+  var wd = raw.weekdayCounts || [0, 0, 0, 0, 0, 0, 0];
+  var wdTotal = wd.reduce(function (a, b) { return a + b; }, 0);
+  out.weekdayDistribution = DAYS.map(function (name, i) {
+    return { name: name, count: wd[i], share: wdTotal ? Math.round((wd[i] / wdTotal) * 10000) / 10000 : 0 };
+  });
+  var st = raw.streaks || {};
+  out.streaks = { longest: span(st.longest), longestGap: span(st.longestGap), streakAtYearEnd: st.streakAtYearEnd || 0 };
+  var b = raw.busiest || {};
+  out.busiest = {
+    day: { date: b.day ? dayDate(b.day.day) : null, count: b.day ? b.day.count : 0 },
+    week: { startDate: b.week ? dayDate(b.week.start) : null, count: b.week ? b.week.count : 0 },
+    month: { name: b.month && typeof b.month.month === 'number' ? year + '-' + pad(b.month.month) : null, count: b.month ? b.month.count : 0 }
+  };
+  out.firstCommit = { date: localIso(raw.firstCommitAt) };
+  out.lastCommit = { date: localIso(raw.lastCommitAt) };
+  var bg = raw.badges || {};
+  var wlb = bg.workLifeBalance || {};
+  var sch = bg.schedule || {};
+  var pg = bg.polyglot || {};
+  out.badges = {
+    workLifeBalance: { id: pick(WLB, wlb.id) || '', weekendRatio: wlb.weekendRatio || 0 },
+    schedule: { id: (pick(SCHEDULE, sch.id) || ['', ''])[0], bucket: (pick(SCHEDULE, sch.id) || ['', ''])[1], share: sch.share || 0 },
+    polyglot: { id: pick(POLYGLOT, pg.id) || '', languageCount: pg.languageCount || 0 }
+  };
+  var top = null;
+  (raw.languagesByLines || []).forEach(function (l) {
+    if (!top || l.linesAdded + l.linesRemoved > top.linesAdded + top.linesRemoved) top = l;
+  });
+  out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
+  var notes = NOTES.slice();
+  var genDate = out.generatedAt ? out.generatedAt.slice(0, 10) : null;
+  if (genDate && genDate <= year + '-12-31') {
+    notes.push("Streaks, gaps and the year's busiest-week figures are computed through " + genDate +
+      ' (the generation date); the year was still in progress.');
+  }
+  out.methodologyNotes = notes;
+  return out;
+}
+// wr4pped:normalize:end
+(function(){
+  try{
+    var data = wr4ppedNormalize(JSON.parse(document.getElementById('wrapped-data').textContent));
+
+    if (!data.totals || !data.totals.contributions) {
+      document.querySelector('.wrap').innerHTML =
+        '<div class="topbar"><div class="logo">wr4pped<span>space</span></div></div>' +
+        '<div class="profile" style="display:block"><div class="network">' + (data.login || '?') + ' · ' + (data.year || '?') + '</div>' +
+        '<div class="note">No contributions were recorded this year. Check back soon!</div></div>';
+      return;
+    }
+
+    function fmt(n){ return (n ?? 0).toLocaleString(); }
+    function pct(n){ return Math.round(n * 1000) / 10 + '%'; }
+    function el(html){ var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+
+    document.getElementById('banner-sub').textContent = data.year + ' wrap · ' + data.totals.distinctRepos + ' repos';
+    document.getElementById('footer-session').innerHTML = 'Generated ' + (data.generatedAt || '').slice(0,10) + ' via <a href="https://github.com/DrewAPicture/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a>';
+
+    // ---- badges ----
+    var badgeGlyphs = { 'NIGHT OWL': '🦉', 'EARLY BIRD': '🐦', 'DAY BEE': '🐝' };
+    var wlbGlyphs = { 'WLB WARRIOR': '🛡️', 'WEEKEND OPSEC': '🥶', 'SIDE QUEST GRINDER': '⚙️', 'GLUTTON FOR PUNISHMENT': '😈' };
+    var polyGlyphs = { 'SPECIALIST': '🎯', 'GENERALIST': '🧰', 'POLYGLOT': '🌐' };
+    var badges = document.getElementById('badges');
+
+    var wlbTiers = [
+      { name: 'WLB WARRIOR', range: '0 – 5%', glyph: wlbGlyphs['WLB WARRIOR'] },
+      { name: 'WEEKEND OPSEC', range: '5 – 10%', glyph: wlbGlyphs['WEEKEND OPSEC'] },
+      { name: 'SIDE QUEST GRINDER', range: '10 – 20%', glyph: wlbGlyphs['SIDE QUEST GRINDER'] },
+      { name: 'GLUTTON FOR PUNISHMENT', range: '20%+', glyph: wlbGlyphs['GLUTTON FOR PUNISHMENT'] }
+    ];
+    var scheduleTiers = [
+      { name: 'NIGHT OWL', range: '22:00 – 04:00 local', glyph: badgeGlyphs['NIGHT OWL'] },
+      { name: 'EARLY BIRD', range: '05:00 – 09:00 local', glyph: badgeGlyphs['EARLY BIRD'] },
+      { name: 'DAY BEE', range: 'everything else', glyph: badgeGlyphs['DAY BEE'] }
+    ];
+
+    function addBadge(glyph, id, meta, onClick){
+      var b = el('<div class="badge" tabindex="0" role="button"><span class="glyph">'+glyph+'</span><span class="info"><div class="id">'+id+'</div><div class="meta">'+meta+'</div></span></div>');
+      if (onClick) {
+        b.addEventListener('click', onClick);
+        b.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } });
+      }
+      badges.appendChild(b);
+    }
+
+    addBadge(
+      wlbGlyphs[data.badges.workLifeBalance.id] || '🏷️',
+      data.badges.workLifeBalance.id,
+      pct(data.badges.workLifeBalance.weekendRatio) + ' weekend — tap me',
+      function(){ openModal('Work-life balance', pct(data.badges.workLifeBalance.weekendRatio) + ' of contributions landed on a weekend', wlbTiers, data.badges.workLifeBalance.id); }
+    );
+    addBadge(
+      badgeGlyphs[data.badges.schedule.id] || '🏷️',
+      data.badges.schedule.id,
+      pct(data.badges.schedule.share) + ' ' + data.badges.schedule.bucket.toLowerCase() + ' — tap me',
+      function(){ openModal('Schedule', pct(data.badges.schedule.share) + ' of commits fell in the ' + data.badges.schedule.bucket.toLowerCase() + ' window (by each commit’s own local time)', scheduleTiers, data.badges.schedule.id); }
+    );
+    var langColors = ['#ff3399', '#3366cc', '#ff9900', '#33aa33', '#9933cc', '#00aacc'];
+    var langs = data.languages || data.topLanguages || [];
+    var langTotal = langs.reduce(function(sum, l){ return sum + l.weight; }, 0) || 1;
+
+    addBadge(
+      polyGlyphs[data.badges.polyglot.id] || '🏷️',
+      data.badges.polyglot.id,
+      data.badges.polyglot.languageCount + ' languages — tap me',
+      function(){ openPieModal(); }
+    );
+
+    // ---- badge modal ----
+    var overlay = document.getElementById('modal-overlay');
+    var modalTitle = document.getElementById('modal-title');
+    var modalSub = document.getElementById('modal-sub');
+    var modalTiers = document.getElementById('modal-tiers');
+
+    var linesByLang = {};
+    (data.languagesByLines || []).forEach(function(l){ linesByLang[l.name] = l; });
+
+    function openPieModal(){
+      modalTitle.textContent = 'Language breakdown';
+      modalSub.textContent = data.badges.polyglot.languageCount + ' languages, by commit share';
+      modalTiers.innerHTML = '';
+      var wrap = el('<div class="pie-wrap"></div>');
+      var svgParts = [];
+      var cx = 90, cy = 90, r = 80, startAngle = -90;
+      langs.forEach(function(l, i){
+        var share = l.weight / langTotal;
+        var sweep = share * 360;
+        var endAngle = startAngle + sweep;
+        var largeArc = sweep > 180 ? 1 : 0;
+        var x1 = cx + r * Math.cos(startAngle * Math.PI / 180);
+        var y1 = cy + r * Math.sin(startAngle * Math.PI / 180);
+        var x2 = cx + r * Math.cos(endAngle * Math.PI / 180);
+        var y2 = cy + r * Math.sin(endAngle * Math.PI / 180);
+        var color = langColors[i % langColors.length];
+        if (sweep >= 359.999) {
+          svgParts.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+color+'"></circle>');
+        } else {
+          svgParts.push('<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+largeArc+' 1 '+x2+','+y2+' Z" fill="'+color+'"><title>'+l.name+': '+pct(share)+'</title></path>');
+        }
+        startAngle = endAngle;
+      });
+      var svg = el('<svg class="pie-svg" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">'+svgParts.join('')+'</svg>');
+      wrap.appendChild(svg);
+      var legend = el('<div class="pie-legend"></div>');
+      langs.forEach(function(l, i){
+        var share = l.weight / langTotal;
+        var color = langColors[i % langColors.length];
+        var lineInfo = linesByLang[l.name];
+        var netHtml = lineInfo ? '<span class="lnet">'+(lineInfo.netLines>=0?'+':'')+fmt(lineInfo.netLines)+' net lines</span>' : '';
+        legend.appendChild(el(
+          '<div class="entry"><span class="swatch" style="background:'+color+'"></span>' +
+          '<span class="lname">'+l.name+netHtml+'</span><span class="lpct">'+pct(share)+'</span></div>'
+        ));
+      });
+      wrap.appendChild(legend);
+      modalTiers.appendChild(wrap);
+      overlay.hidden = false;
+    }
+
+    function openModal(title, sub, tiers, currentId){
+      modalTitle.textContent = title;
+      modalSub.textContent = sub;
+      modalTiers.innerHTML = '';
+      tiers.forEach(function(t){
+        var isCurrent = t.name === currentId;
+        modalTiers.appendChild(el(
+          '<div class="tier-row'+(isCurrent?' current':'')+'"><span class="tier-name">'+t.glyph+' '+t.name+'</span><span class="tier-range">'+t.range+(isCurrent?'<span class="tier-mark">&lt;-- you!</span>':'')+'</span></div>'
+        ));
+      });
+      overlay.hidden = false;
+    }
+    function closeModal(){ overlay.hidden = true; }
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    overlay.addEventListener('click', function(e){ if (e.target === overlay) closeModal(); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !overlay.hidden) closeModal(); });
+
+    // ---- tabs ----
+    var tabBtns = document.querySelectorAll('.tab-btn');
+    var panels = document.querySelectorAll('.tab-panel');
+    function activateTab(name){
+      tabBtns.forEach(function(b){
+        var on = b.getAttribute('data-tab') === name;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      panels.forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-panel') === name); });
+      try{ sessionStorage.setItem('wr4pped-tab', name); }catch(e){}
+    }
+    tabBtns.forEach(function(b){
+      b.addEventListener('click', function(){ activateTab(b.getAttribute('data-tab')); });
+    });
+    var savedTab = null;
+    try{ savedTab = sessionStorage.getItem('wr4pped-tab'); }catch(e){}
+    if (savedTab) activateTab(savedTab);
+
+    // ---- OVERVIEW tab ----
+    var bookends = document.getElementById('bookends');
+    function bookend(tag, dateStr){
+      var dateFmt = wr4ppedFormatDateTime(dateStr, data.timeZone);
+      bookends.appendChild(el('<div class="bookend"><div class="tag">'+tag+'</div><div class="date">'+dateFmt+'</div></div>'));
+    }
+    bookend('First commit · ' + data.year + ' · thanks for the add!!', data.firstCommit.date);
+    bookend('Last commit · ' + data.year + ' · c u next year :)', data.lastCommit.date);
+
+    document.getElementById('payload').innerHTML =
+      '<div class="tag">Largest commit · omg!!!</div>' +
+      '<div class="big">+'+fmt(data.biggestCommit.additions)+' / -'+fmt(data.biggestCommit.deletions)+' lines</div>';
+
+    var ob = document.getElementById('overview-bento');
+    ob.appendChild(el('<div class="tile hero c2 r2"><div class="num">'+fmt(data.totals.contributions)+'</div><div class="label">Total contributions</div><div class="sub">across '+fmt(data.totals.distinctRepos)+' repositories</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.commits)+'</div><div class="label">Commits</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.pullRequestsOpened)+'</div><div class="label">Pull requests</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.reposForked)+'</div><div class="label">Repos forked</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.comments)+'</div><div class="label">Comments left</div></div>'));
+    ob.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.reviewsGiven)+'</div><div class="label">Reviews given</div></div>'));
+
+    // ---- CONTRIBUTIONS tab ----
+    var ab = document.getElementById('activity-bento');
+    if (!data.isWorkProfile) {
+      ab.appendChild(el('<div class="tile hero amber c2"><div class="num">'+fmt(data.streaks.longest.days)+' days</div><div class="label">Longest streak</div><div class="sub">'+data.streaks.longest.startDate+' → '+data.streaks.longest.endDate+'</div></div>'));
+      ab.appendChild(el('<div class="tile c1 r2 stacked"><div class="row" style="display:block"><div class="num">'+fmt(data.streaks.streakAtYearEnd)+'</div><div class="label">Streak at year’s end</div></div><div class="row" style="display:block; margin-top:10px"><div class="num">'+fmt(data.streaks.longestGap.days)+'</div><div class="label">Longest gap (days)</div></div></div>'));
+    }
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeDays)+'</div><div class="label">Active days</div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeWeeks)+'</div><div class="label">Active weeks</div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.distinctOrgs)+'</div><div class="label">Organizations</div></div>'));
+    ab.appendChild(el('<div class="tile stacked c2"><div class="row"><span class="num">'+data.averages.contributionsPerWeekActive+'</span><span class="label">Avg contributions / active week</span></div><div class="row" style="margin-top:6px"><span class="num">'+data.averages.contributionsPerWeekAll+'</span><span class="label">Avg contributions / calendar week</span></div></div>'));
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.busiest.day.count)+'</div><div class="label">Peak day — '+data.busiest.day.date+'</div></div>'));
+
+    var monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    var peakMonthDate = new Date(data.busiest.month.name + '-01T00:00:00');
+    var peakMonthLabel = monthNames[peakMonthDate.getMonth()];
+    ab.appendChild(el('<div class="tile c1"><div class="num">'+peakMonthLabel+'</div><div class="label">Peak month ('+fmt(data.busiest.month.count)+')</div></div>'));
+
+    var wkStart = new Date(data.busiest.week.startDate + 'T00:00:00');
+    var wkEnd = new Date(wkStart.getTime() + 6*24*60*60*1000);
+    var wkStartMonth = monthNames[wkStart.getMonth()].slice(0,3);
+    var wkEndMonth = monthNames[wkEnd.getMonth()].slice(0,3);
+    var wkRange = (wkStart.getMonth() === wkEnd.getMonth())
+      ? wkStartMonth+' '+wkStart.getDate()+'–'+wkEnd.getDate()+', '+wkEnd.getFullYear()
+      : wkStartMonth+' '+wkStart.getDate()+' – '+wkEndMonth+' '+wkEnd.getDate()+', '+wkEnd.getFullYear();
+    ab.appendChild(el(
+      '<div class="tile two-col c2"><div class="left"><div class="num">'+fmt(data.busiest.week.count)+'</div><div class="label">Peak week contributions</div></div><div class="range">'+wkRange+'</div></div>'
+    ));
+
+    var weekdayColors = ['#ff99cc', '#3366cc', '#6699cc', '#ff6600', '#ffcc00', '#9933cc', '#cc0066'];
+    var wdBar = document.getElementById('weekday-split-bar');
+    var wdLegend = document.getElementById('weekday-legend');
+    (data.weekdayDistribution || []).forEach(function(d, i){
+      var color = weekdayColors[i % weekdayColors.length];
+      wdBar.appendChild(el('<div class="seg" style="width:'+(d.share*100)+'%; background:'+color+'" title="'+d.name+': '+pct(d.share)+'"></div>'));
+      wdLegend.appendChild(el(
+        '<div class="entry"><span class="swatch" style="background:'+color+'"></span>' +
+        '<span class="lname">'+d.name+'</span><span class="lpct">'+pct(d.share)+'</span></div>'
+      ));
+    });
+
+    // heatmap
+    var heat = document.getElementById('heat');
+    var readout = document.getElementById('heat-readout');
+    var max = 0;
+    data.calendar.forEach(function(d){ if (d.count > max) max = d.count; });
+    data.calendar.forEach(function(d){
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.tabIndex = 0;
+      var level = 0;
+      if (d.count > 0 && max > 0) {
+        var ratio = d.count / max;
+        level = ratio > 0.6 ? 4 : ratio > 0.35 ? 3 : ratio > 0.12 ? 2 : 1;
+      }
+      cell.setAttribute('data-l', level);
+      cell.setAttribute('aria-label', d.date + ': ' + d.count + ' contributions');
+      function show(){
+        var dt = new Date(d.date + 'T00:00:00');
+        var dayName = dt.toLocaleDateString('en-US', { weekday:'long' });
+        readout.innerHTML = dayName + ', ' + d.date + ': <strong>' + d.count + '</strong> contribution' + (d.count === 1 ? '' : 's');
+      }
+      cell.addEventListener('mouseenter', show);
+      cell.addEventListener('focus', show);
+      cell.addEventListener('click', show);
+      heat.appendChild(cell);
+    });
+
+    // ---- CODE tab ----
+    var cb = document.getElementById('code-bento');
+    var addPct = Math.round((data.totals.linesAdded / (data.totals.linesAdded + data.totals.linesRemoved)) * 100);
+    cb.appendChild(el(
+      '<div class="tile c3"><div class="lines-tile">' +
+        '<div class="lines-row"><span class="add">+'+fmt(data.totals.linesAdded)+'</span><span class="rem">-'+fmt(data.totals.linesRemoved)+'</span></div>' +
+        '<div class="split-bar"><div class="seg-add" style="width:'+addPct+'%"></div><div class="seg-rem" style="width:'+(100-addPct)+'%"></div></div>' +
+        '<div class="net">Net '+(data.totals.netLines>=0?'+':'')+fmt(data.totals.netLines)+' lines · deletion ratio '+pct(data.averages.deletionRatio)+'</div>' +
+      '</div></div>'
+    ));
+    cb.appendChild(el('<div class="tile hero amber c1 r2"><div class="num">'+data.averages.avgCommitSize+'</div><div class="label">Avg commit size (lines)</div></div>'));
+    cb.appendChild(el('<div class="tile c1"><div class="num">'+data.averages.codeVelocity+'</div><div class="label">Lines / active day</div></div>'));
+    cb.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.mergeCommits)+'</span><span class="label">Merge commits</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.directCommits)+'</span><span class="label">Direct commits</span></div></div>'));
+    if (data.topLanguageByLines) {
+      cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">Top language (by lines)</div></div>'));
+    }
+
+    var aiTable = document.getElementById('ai-table');
+    var aiRows = [
+      ['Individual', data.aiCoAuthorship.individual],
+      ['Claude', data.aiCoAuthorship.claude],
+      ['Cursor', data.aiCoAuthorship.cursor],
+      ['Codex', data.aiCoAuthorship.codex]
+    ];
+    aiRows.forEach(function(row){
+      var share = data.totals.commits ? row[1] / data.totals.commits : 0;
+      aiTable.appendChild(el(
+        '<div class="ai-row"><span class="name">'+row[0]+'</span>' +
+        '<span class="right"><span class="count">'+fmt(row[1])+'</span><span class="pct">'+pct(share)+'</span></span></div>'
+      ));
+    });
+
+    var notes = document.getElementById('notes');
+    (data.methodologyNotes || []).forEach(function(n){
+      var d = document.createElement('div');
+      d.textContent = n;
+      notes.appendChild(d);
+    });
+
+
+    // ---- profile chrome: login everywhere, a photo initial, details, and a Top 8 of languages ----
+    document.querySelectorAll('.js-login').forEach(function(n){ n.textContent = data.login; });
+    document.getElementById('photo').textContent = (data.login || '?').charAt(0).toUpperCase();
+    document.getElementById('d-zone').textContent = data.timeZone.replace(/_/g, ' ');
+    document.getElementById('d-first').textContent = wr4ppedFormatDateTime(data.firstCommit.date, data.timeZone);
+    document.getElementById('d-last').textContent = wr4ppedFormatDateTime(data.lastCommit.date, data.timeZone);
+    document.getElementById('friend-count').textContent = fmt(langs.length);
+    var top8 = document.getElementById('top8');
+    langs.slice(0, 8).forEach(function(l, i){
+      var f = document.createElement('div');
+      f.className = 'friend';
+      var name = document.createElement('span');
+      name.className = 'fname';
+      name.textContent = l.name;
+      var pic = document.createElement('div');
+      pic.className = 'fpic';
+      pic.style.background = langColors[i % langColors.length];
+      pic.textContent = l.name.slice(0, 2);
+      var share = document.createElement('div');
+      share.className = 'fshare';
+      share.textContent = pct(l.weight / langTotal);
+      f.appendChild(name); f.appendChild(pic); f.appendChild(share);
+      top8.appendChild(f);
+    });
+
+  }catch(e){
+    document.body.innerHTML = '<pre style="color:#f85149;padding:20px; white-space:pre-wrap">RENDER ERROR: ' + (e && e.message ? e.message : e) + '</pre>';
+  }
+})();
+</script>

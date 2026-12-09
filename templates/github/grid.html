@@ -60,7 +60,7 @@ body{
 .wrap{max-width:720px; margin:0 auto; position:relative; z-index:1}
 
 .boot{color:var(--muted); font-size:12px; line-height:1.7; margin-bottom:18px; font-family:"Orbitron",sans-serif; letter-spacing:.18em; text-transform:uppercase}
-.boot .l{opacity:0; animation:fadein .3s ease forwards}
+.boot .l{opacity:0; animation:fadein .3s ease forwards; overflow-wrap:anywhere}
 .boot .l::before{content:"▸ "; color:var(--cyan)}
 @keyframes fadein{to{opacity:1}}
 
@@ -102,7 +102,7 @@ body{
   margin:8px 0 6px; font-family:"Orbitron",sans-serif; font-weight:900; font-size:30px; letter-spacing:.08em;
   color:var(--ice); text-transform:uppercase; text-shadow:var(--glow); line-height:1.1;
 }
-.banner .sub{font-size:15px; color:var(--text); letter-spacing:.06em}
+.banner .sub{font-size:15px; color:var(--text); letter-spacing:.06em; overflow-wrap:anywhere}
 .banner .status{
   display:inline-flex; align-items:center; gap:8px; margin-top:12px;
   font-family:"Orbitron",sans-serif; font-size:9px; letter-spacing:.28em; text-transform:uppercase;

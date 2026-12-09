@@ -279,7 +279,7 @@ a, .a{color:var(--link); text-decoration:none}
         <div class="bento" id="overview-bento"></div>
 
         <div class="section-head"><span class="js-login"></span>'s Friend Space</div>
-        <div class="friends-count"><span class="js-login"></span> has <b id="friend-count"></b> friends.</div>
+        <div class="friends-count"><span class="js-login"></span> has <b id="friend-count"></b> <span id="friend-word">friends</span>.</div>
         <div class="top8" id="top8"></div>
         <div class="viewall"><span class="a">View All of <span class="js-login"></span>'s Friends</span></div>
 
@@ -752,6 +752,7 @@ function wr4ppedNormalize(raw) {
     document.getElementById('d-first').textContent = wr4ppedFormatDateTime(data.firstCommit.date, data.timeZone);
     document.getElementById('d-last').textContent = wr4ppedFormatDateTime(data.lastCommit.date, data.timeZone);
     document.getElementById('friend-count').textContent = fmt(langs.length);
+    document.getElementById('friend-word').textContent = langs.length === 1 ? 'friend' : 'friends';
     var top8 = document.getElementById('top8');
     langs.slice(0, 8).forEach(function(l, i){
       var f = document.createElement('div');

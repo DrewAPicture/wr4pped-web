@@ -35,7 +35,7 @@ a, .a{color:var(--link); text-decoration:underline}
 
 .banner{padding:12px 0 8px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 16px; align-items:start}
 .banner h1{margin:0; font-size:20px; font-weight:bold}
-.banner .sub{color:var(--muted); font-size:14px}
+.banner .sub{color:var(--muted); font-size:14px; overflow-wrap:anywhere}
 .banner .status{grid-column:2; grid-row:1 / span 2; font-size:13px; border:1px solid var(--grey-line); padding:4px 8px; background:#fafafa; text-align:center}
 .banner .status b{display:block; color:var(--purple); font-size:12px}
 @media (max-width:480px){.banner{grid-template-columns:1fr} .banner .status{grid-column:1; grid-row:auto; justify-self:start}}

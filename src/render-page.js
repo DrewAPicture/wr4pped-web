@@ -64,7 +64,8 @@ function metaTags({ title, description, url, image, imageWidth, imageHeight }) {
 // added here rather than in the templates so they stay byte-identical with the wr4pped
 // skill's copies (a wrap rendered locally by the skill doesn't link to wr4pped.dev).
 // On wide screens it's fixed in the top-right corner, in the empty space beside the
-// templates' 720px column. Where that space runs out it sits in the page flow above the
+// templates' 720px column. The pill is ~215px wide and 20px from the edge, so 1260px
+// keeps a ~20px gap from the column even with a 17px scrollbar. Where that space runs out it sits in the page flow above the
 // theme's content instead, right-aligned to the column, so it never covers anything. Styles are scoped to
 // .wr4p-own and use the brand palette, so it looks the same in every theme.
 // No inline event handlers: the page CSP blocks them.
@@ -81,7 +82,7 @@ const GET_YOUR_OWN = `<link rel="stylesheet" href="https://fonts.googleapis.com/
 .wr4p-own .q{color:rgba(230,253,255,.7)}
 .wr4p-own .go{color:#00E5FF; font-weight:700; white-space:nowrap}
 .wr4p-own a:hover .go, .wr4p-own a:focus-visible .go{color:#FF2BD6}
-@media (min-width:1120px){.wr4p-own{position:fixed; top:16px; right:20px; margin:0; max-width:none; pointer-events:none}}
+@media (min-width:1260px){.wr4p-own{position:fixed; top:16px; right:20px; margin:0; max-width:none; pointer-events:none}}
 </style>
 <div class="wr4p-own"><a href="/"><img src="/favicon.svg" alt="" width="18" height="18"><span class="q">Not you?</span><span class="go">Get your own &rarr;</span></a></div>`;
 

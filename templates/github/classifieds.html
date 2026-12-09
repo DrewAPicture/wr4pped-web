@@ -373,7 +373,7 @@ function wr4ppedNormalize(raw) {
     function pct(n){ return Math.round(n * 1000) / 10 + '%'; }
     function el(html){ var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
 
-    document.getElementById('banner-sub').textContent = 'posted by ' + data.login + ' · ' + data.year + ' · ' + data.totals.distinctRepos + ' repos';
+    document.getElementById('banner-sub').textContent = 'posted by ' + data.login + ' · ' + data.year + ' · ' + fmt(data.totals.distinctRepos) + ' repos';
     document.getElementById('footer-session').innerHTML = 'Generated ' + (data.generatedAt || '').slice(0,10) + ' via <a href="https://github.com/DrewAPicture/wr4pped" style="color:inherit; text-decoration:underline">wr4pped</a>';
 
     // ---- badges ----

@@ -67,8 +67,9 @@ a, .a{color:var(--link); text-decoration:none}
 
 /* body: posts + sidebar */
 .content{display:grid; grid-template-columns:minmax(0,1fr) 220px; gap:14px; padding:10px 8px 0}
-@media (max-width:620px){.content{grid-template-columns:1fr} .side{order:-1}}
+@media (max-width:620px){.content{grid-template-columns:minmax(0,1fr)} .side{order:-1}}
 
+.main{min-width:0}
 .side{min-width:0; font-size:12px}
 .side .box{background:var(--side); border:1px solid #ddd; padding:8px; margin-bottom:12px}
 .searchbox{border:1px solid #ccc; background:#fff; color:var(--grey); padding:4px 6px; font-size:12px; margin-bottom:12px}
@@ -93,7 +94,7 @@ a, .a{color:var(--link); text-decoration:none}
 .badge .meta{font-size:10px; color:var(--grey); margin-top:2px}
 
 /* the self post at the top of the list */
-.banner{display:grid; grid-template-columns:30px minmax(0,1fr); gap:6px; padding:4px 0 8px; margin-bottom:6px; border-bottom:1px solid var(--grey-line)}
+.banner{display:grid; grid-template-columns:minmax(30px,auto) minmax(0,1fr); gap:6px; padding:4px 0 8px; margin-bottom:6px; border-bottom:1px solid var(--grey-line)}
 .banner .votes{display:flex; flex-direction:column; align-items:center; font-weight:bold; color:var(--orangered); font-size:12px}
 .banner .votes .up{color:var(--orangered)}
 .banner .votes .down{color:#c6c6c6}

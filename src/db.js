@@ -33,7 +33,6 @@ async function initSchema() {
       gist_id VARCHAR(64) NOT NULL,
       slug CHAR(8) NOT NULL UNIQUE,
       kind VARCHAR(32) NOT NULL DEFAULT 'github',
-      theme VARCHAR(32) NOT NULL,
       data JSON NOT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -55,7 +54,6 @@ async function initSchema() {
       login VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
       year INT NOT NULL,
       slug CHAR(8) NOT NULL UNIQUE,
-      theme VARCHAR(32) NOT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY kind_github_year (kind, github_id, year),
@@ -96,14 +94,15 @@ async function initSchema() {
     )
   `);
 
-  await migrateToRandomSlugs();
+  await migrateSchema();
 }
 
-// Tables created before wraps moved to random /w/<id> URLs have login-based wrapped_pages
-// slugs and no wrap_profiles.slug at all. CREATE TABLE IF NOT EXISTS doesn't touch them,
-// so bring them to the current shape here. Every step checks first, so this is a no-op on
+// CREATE TABLE IF NOT EXISTS doesn't touch tables that already exist, so bring older ones
+// to the current shape here: tables from before wraps moved to random /w/<id> URLs have
+// login-based wrapped_pages slugs and no wrap_profiles.slug, and tables from before themes
+// were picked per view have a theme column. Every step checks first, so this is a no-op on
 // a database that's already current.
-async function migrateToRandomSlugs() {
+async function migrateSchema() {
   // Every step is check-then-alter, so serialize migrations across processes starting at
   // once. GET_LOCK is per connection, so all of it runs on one connection.
   const conn = await pool.getConnection();
@@ -176,6 +175,12 @@ async function migrateWithConnection(conn) {
     if (info.type.toLowerCase() === 'char(8)' && info.nullable === 'NO') continue;
     await backfill(table);
     await conn.query(`ALTER TABLE ${table} MODIFY slug CHAR(8) NOT NULL`);
+  }
+
+  // Wraps used to store a theme picked at publish time; pages now pick one on every view
+  // (src/routes/public.js), so the column is gone.
+  for (const table of ['wrap_profiles', 'wrapped_pages']) {
+    if (await columnInfo(table, 'theme')) await conn.query(`ALTER TABLE ${table} DROP COLUMN theme`);
   }
 }
 

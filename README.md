@@ -33,10 +33,10 @@ All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BAS
    The server checks the challenge is pending, unexpired and that the secret matches; spends one of the challenge's 5 verify attempts; fetches the gist from the GitHub API (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content, GitHub unavailable) leaves the challenge pending, so the client can fix the gist and retry, up to 5 verify attempts in all; after that, or once it expires, verify returns `invalid_challenge` and the client must request a new challenge. A wrong or malformed secret doesn't spend an attempt.
 4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
    `{ "url": "<base>/w/<id>", "importedAt": "<ISO time>", "updated": true|false }`.
-   The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its theme and its `/w/<id>` URL. The ticker shows the owner's current GitHub login, refreshed for all of the account's years on each publish. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
+   The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its `/w/<id>` URL. The ticker shows the owner's current GitHub login, refreshed for all of the account's years on each publish. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
 5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether publishing succeeded or not.
 
-`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "url", "importedAt" }] }`.
+`GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "theme", "url", "importedAt" }] }`. `theme` is picked at random per entry and `url` pins it with `?theme=`.
 
 **Wrap URLs.** Every published wrap, from either flow, is served at `/w/<id>` through the same renderer, escaping and Content-Security-Policy. The ID is 8 characters from `23456789bcdfghjkmnpqrstvwxyz` (no `0`/`o`, `1`/`l`/`i` look-alikes and no vowels, so IDs can't spell words), drawn at random when a wrap is first published, so the URL never carries the publisher's login. A new ID is checked against both wrap tables (`src/wrap-id.js`), and a collision at insert retries with a fresh ID.
 
@@ -83,6 +83,7 @@ Gist fetches (`POST /api/wraps/verify` and the dashboard's `POST /api/publish`) 
 | `GITHUB_CALLBACK_URL` | e.g. `https://wr4pped.dev/auth/github/callback` |
 | `SESSION_SECRET` | random string used to sign session JWTs (`openssl rand -hex 32`) |
 | `PUBLIC_BASE_URL` | e.g. `https://wr4pped.dev` — used to build absolute URLs returned by the `/api/wraps*` endpoints. Set it in production: without it those URLs are relative paths |
+| `OG_CACHE_DIR` | optional. Where social preview images (`/w/<id>/og.png`) are cached; defaults to `wr4pped-og` in the OS temp directory. Losing it (e.g. on a redeploy) is fine: images are made again on their next request |
 | `TRUST_PROXY` | optional. Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) setting, e.g. `1` for one reverse proxy in front of the app. When unset (the default), `X-Forwarded-For` is ignored and `req.ip` is the connecting address, so behind a proxy every client shares one rate-limit bucket. Set it only to match the proxies actually in front of the app: trusting more hops than exist lets clients pick their own IP by sending `X-Forwarded-For` |
 
 Do **not** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, or `PORT` yourself on the platform — enabling the managed MySQL add-on makes the platform inject the five `DB_*` values automatically, and it injects `PORT` on every app regardless. Setting any of these manually in the hosting UI would override (and likely break) what the platform provides.
@@ -128,6 +129,12 @@ Use a separate GitHub OAuth App (or the same one with an added callback URL) poi
 `src/blob-schema.js` validates the `github` blob on publish and again on every page view. The blob carries no free text: instants are Unix seconds (`generatedAt`, `firstCommitAt`, `lastCommitAt`), shown in the blob's IANA `timeZone`, so first and last commit times read as the author's local time for every viewer; calendar days are indexes into the year (0 = Jan 1); `calendar` is one count per day and `weekdayCounts` seven counts from Sunday; badges are enum IDs (`night-owl`, `glutton-for-punishment`, ...). The only strings are the login, the time zone, badge IDs and language names, each checked against a strict format, and unknown fields may not hold text.
 
 Each template starts with `wr4ppedNormalize()`, which expands the blob into the field shape the theme code reads, using hardcoded labels and methodology notes. The canonical copy is `scripts/wr4pped-normalize.js`; after editing it, run `node scripts/sync-normalize.js` to update every template, and copy the templates to the wr4pped skill (`skills/github/references/templates/`) so both stay identical.
+
+## Themes and social previews
+
+Every view of `/w/<id>` renders in a theme picked at random from `templates/<kind>/`; `?theme=<name>` pins one (an unknown name falls back to random). Nothing about the theme is stored. The homepage ticker picks a theme per entry and links to it with `?theme=`.
+
+Each page starts with og:/twitter: meta tags. `og:image` is `/w/<id>/og.png?v=<data hash>`: a 1200x630 PNG built from the wrap's data by `src/og-image.js` (satori lays it out, resvg rasterizes it, JetBrains Mono from `assets/fonts/`, OFL). It's rendered on the first request and cached on disk under the wrap ID and data hash, so a republish gets a new image and a new URL. Absolute URLs in the tags use `PUBLIC_BASE_URL`, or the request's host when it's unset.
 
 ## Adding a new wr4pped skill's theme set
 

@@ -40,6 +40,14 @@ function renderTile(wrap) {
   year.textContent = String(wrap.year);
 
   tile.append(avatar, name, year);
+
+  // The feed links each wrap pinned to the theme it names.
+  if (typeof wrap.theme === 'string' && wrap.theme) {
+    const theme = document.createElement('span');
+    theme.className = 'tile-theme';
+    theme.textContent = wrap.theme;
+    tile.append(theme);
+  }
   return tile;
 }
 

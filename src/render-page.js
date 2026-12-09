@@ -33,18 +33,49 @@ function contentSecurityPolicy(nonce) {
   ].join('; ');
 }
 
-// Renders a stored wrap into its theme template and sends it. Shared by both kinds of
-// /w/<slug> page so they get the same validation, escaping and CSP.
-function renderWrapPage(res, { kind, theme, data }) {
-  // Data published before schema validation existed is checked again here,
-  // so stored data that wouldn't pass today is never rendered.
-  try {
-    if (typeof data === 'string') data = JSON.parse(data); // MariaDB returns JSON columns as text
-    validateBlob(kind, data);
-  } catch {
-    return res.status(422).send('This page needs to be republished from a valid wr4pped gist.');
-  }
+// Escapes text for an HTML attribute value or text node.
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
 
+// Social preview tags. Templates are fragments shared with the wr4pped skill (no <head> of
+// their own), so these go at the very top, where the parser puts them in the head.
+function metaTags({ title, description, url, image, imageWidth, imageHeight }) {
+  const tag = (attr, name, content) => `<meta ${attr}="${name}" content="${escapeHtml(content)}">`;
+  return [
+    tag('property', 'og:type', 'website'),
+    tag('property', 'og:site_name', 'wr4pped'),
+    tag('property', 'og:title', title),
+    tag('property', 'og:description', description),
+    tag('property', 'og:url', url),
+    tag('property', 'og:image', image),
+    tag('property', 'og:image:width', imageWidth),
+    tag('property', 'og:image:height', imageHeight),
+    tag('property', 'og:image:alt', title),
+    tag('name', 'twitter:card', 'summary_large_image'),
+    tag('name', 'twitter:title', title),
+    tag('name', 'twitter:description', description),
+    tag('name', 'twitter:image', image),
+    tag('name', 'description', description),
+  ].join('\n');
+}
+
+// Parses (MariaDB returns JSON columns as text) and validates stored wrap data. Data
+// published before schema validation existed is checked again on every use, so stored
+// data that wouldn't pass today is never rendered. Returns null when it doesn't pass.
+function validStoredData(kind, data) {
+  try {
+    if (typeof data === 'string') data = JSON.parse(data);
+    validateBlob(kind, data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+// Renders a validated wrap into a theme template and sends it. Shared by both kinds of
+// /w/<slug> page so they get the same escaping and CSP. `meta` is optional.
+function renderWrapPage(res, { kind, theme, data, meta }) {
   const file = templatePath(kind, theme);
   let html;
   try {
@@ -60,12 +91,15 @@ function renderWrapPage(res, { kind, theme, data }) {
   // A replacer function keeps "$&"-style sequences in the data literal.
   const dataJson = jsonForScript(data);
   html = html.replace('__DATA__', () => dataJson);
+  if (meta) html = `${metaTags(meta)}\n${html}`;
 
   res.set('Content-Type', 'text/html; charset=utf-8');
   res.set('Content-Security-Policy', contentSecurityPolicy(nonce));
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Each view gets its own theme (and nonce), so don't let caches reuse a response.
+  res.set('Cache-Control', 'no-store');
   res.send(html);
 }
 
-module.exports = { jsonForScript, contentSecurityPolicy, renderWrapPage };
+module.exports = { jsonForScript, contentSecurityPolicy, escapeHtml, validStoredData, renderWrapPage };

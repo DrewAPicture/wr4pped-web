@@ -391,12 +391,18 @@ router.get('/wraps/recent', async (req, res) => {
       // A login can pass to another account after a rename. Leave out rows whose login a
       // different account has published under more recently, so a wrap is never shown
       // under someone else's name and avatar. login's collation is case-insensitive.
+      // Compare against the account's latest publish under that login, not this row's own
+      // updated_at: the rename-follow keeps older years' updated_at, so they would
+      // otherwise lose to a stale row the previous holder of the login left behind.
       `SELECT wp.kind, wp.login, wp.year, wp.slug, wp.updated_at
        FROM wrap_profiles wp
        WHERE NOT EXISTS (
          SELECT 1 FROM wrap_profiles newer
          WHERE newer.login = wp.login AND newer.github_id <> wp.github_id
-           AND newer.updated_at > wp.updated_at
+           AND newer.updated_at > (
+             SELECT MAX(mine.updated_at) FROM wrap_profiles mine
+             WHERE mine.login = wp.login AND mine.github_id = wp.github_id
+           )
        )
        ORDER BY wp.updated_at DESC LIMIT ?`,
       [limit]

@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,10 +33,18 @@ function themesForKind(kind) {
     .filter(isSafeName);
 }
 
+// The theme to render a wrap in: the requested one when it's a real theme of this kind
+// (from ?theme=), otherwise a fresh random pick on every call.
+function pickTheme(kind, requested) {
+  const themes = themesForKind(kind);
+  if (isSafeName(requested) && themes.includes(requested)) return requested;
+  return themes[crypto.randomInt(themes.length)];
+}
+
 // Returns null for names that could escape the templates directory.
 function templatePath(kind, theme) {
   if (!isSafeName(kind) || !isSafeName(theme)) return null;
   return path.join(TEMPLATES_DIR, kind, `${theme}.html`);
 }
 
-module.exports = { assertKnownKind, themesForKind, templatePath };
+module.exports = { assertKnownKind, themesForKind, pickTheme, templatePath };

@@ -34,28 +34,24 @@ router.post('/publish', requireAuth, async (req, res) => {
     assertKnownKind(kind);
 
     const data = JSON.stringify(blob);
-    const themes = themesForKind(kind);
-    let theme;
     let slug;
     for (let attempt = 1; ; attempt++) {
       const [[existing]] = await pool.query(
-        'SELECT id, slug, theme FROM wrapped_pages WHERE user_id = ? AND gist_id = ?',
+        'SELECT id, slug FROM wrapped_pages WHERE user_id = ? AND gist_id = ?',
         [req.user.userId, gistId]
       );
       if (existing) {
-        // A republish of the same gist keeps its ID and theme.
-        theme = existing.theme;
+        // A republish of the same gist keeps its ID.
         slug = existing.slug;
         await pool.query('UPDATE wrapped_pages SET data = ?, updated_at = NOW() WHERE id = ?', [data, existing.id]);
         break;
       }
-      theme = themes[crypto.randomInt(themes.length)];
       slug = await unusedWrapId(pool);
       try {
         await pool.query(
-          `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, theme, data)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [req.user.userId, gistId, slug, kind, theme, data]
+          `INSERT INTO wrapped_pages (user_id, gist_id, slug, kind, data)
+           VALUES (?, ?, ?, ?, ?)`,
+          [req.user.userId, gistId, slug, kind, data]
         );
         break;
       } catch (err) {
@@ -66,7 +62,7 @@ router.post('/publish', requireAuth, async (req, res) => {
       }
     }
 
-    res.json({ slug, url: `/w/${slug}`, theme, kind });
+    res.json({ slug, url: `/w/${slug}`, kind });
   } catch (err) {
     console.error('Publish failed:', err);
     // Database errors are ours, not the user's, and their messages name tables and keys.
@@ -77,7 +73,7 @@ router.post('/publish', requireAuth, async (req, res) => {
 
 router.get('/pages', requireAuth, asyncHandler(async (req, res) => {
   const [rows] = await pool.query(
-    'SELECT id, slug, kind, theme, created_at, updated_at FROM wrapped_pages WHERE user_id = ? ORDER BY updated_at DESC',
+    'SELECT id, slug, kind, created_at, updated_at FROM wrapped_pages WHERE user_id = ? ORDER BY updated_at DESC',
     [req.user.userId]
   );
   res.json(rows);
@@ -325,12 +321,10 @@ router.post(
           [profileId, dataJson]
         );
       } else {
-        const themes = themesForKind(kind);
-        const theme = themes[crypto.randomInt(themes.length)];
         slug = await unusedWrapId(connection);
         const [insertResult] = await connection.query(
-          'INSERT INTO wrap_profiles (kind, github_id, login, year, slug, theme) VALUES (?, ?, ?, ?, ?, ?)',
-          [kind, githubId, login, year, slug, theme]
+          'INSERT INTO wrap_profiles (kind, github_id, login, year, slug) VALUES (?, ?, ?, ?, ?)',
+          [kind, githubId, login, year, slug]
         );
         profileId = insertResult.insertId;
         await connection.query('INSERT INTO github_wrap_data (wrap_profile_id, data) VALUES (?, ?)', [profileId, dataJson]);
@@ -407,13 +401,30 @@ router.get('/wraps/recent', async (req, res) => {
        ORDER BY wp.updated_at DESC LIMIT ?`,
       [limit]
     );
-    const wraps = rows.map((r) => ({
-      kind: r.kind,
-      login: r.login,
-      year: r.year,
-      url: publicUrl(`/w/${r.slug}`),
-      importedAt: r.updated_at,
-    }));
+    // Pages pick a random theme per view; the ticker picks one per entry and links to the
+    // page pinned to it with ?theme=, so the name shown is the theme the link opens.
+    const themesByKind = new Map();
+    const wraps = rows.map((r) => {
+      if (!themesByKind.has(r.kind)) {
+        let themes = [];
+        try {
+          themes = themesForKind(r.kind);
+        } catch {
+          // A kind with no templates: list the wrap without a theme.
+        }
+        themesByKind.set(r.kind, themes);
+      }
+      const themes = themesByKind.get(r.kind);
+      const theme = themes.length ? themes[crypto.randomInt(themes.length)] : null;
+      return {
+        kind: r.kind,
+        login: r.login,
+        year: r.year,
+        theme,
+        url: publicUrl(`/w/${r.slug}${theme ? `?theme=${encodeURIComponent(theme)}` : ''}`),
+        importedAt: r.updated_at,
+      };
+    });
     res.json({ wraps });
   } catch (err) {
     console.error('Listing recent wraps failed:', err);

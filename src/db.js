@@ -59,6 +59,7 @@ async function initSchema() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY kind_github_year (kind, github_id, year),
+      KEY login_account (login, github_id, updated_at),
       KEY updated_at (updated_at)
     )
   `);
@@ -112,7 +113,9 @@ async function migrateToRandomSlugs() {
     try {
       await migrateWithConnection(conn);
     } finally {
-      await conn.query("SELECT RELEASE_LOCK('wr4pped_migrate')");
+      // Don't let a failed release (e.g. a dropped connection) hide the migration's own error;
+      // the lock goes away with the connection anyway.
+      await conn.query("SELECT RELEASE_LOCK('wr4pped_migrate')").catch(() => {});
     }
   } finally {
     conn.release();
@@ -152,13 +155,21 @@ async function migrateWithConnection(conn) {
   if (!(await columnInfo('wrap_profiles', 'slug'))) {
     await conn.query('ALTER TABLE wrap_profiles ADD COLUMN slug CHAR(8) NULL UNIQUE AFTER year');
   }
-  // The index served the old /<login>/gh/<year> route; nothing reads by login and year now.
-  const [[oldIndex]] = await conn.query(
-    `SELECT 1 AS present FROM information_schema.STATISTICS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wrap_profiles' AND INDEX_NAME = 'kind_login_year'
-     LIMIT 1`
-  );
-  if (oldIndex) await conn.query('ALTER TABLE wrap_profiles DROP INDEX kind_login_year');
+  // kind_login_year served the old /<login>/gh/<year> route. The recent-wraps feed looks
+  // rows up by login and account instead (see /api/wraps/recent), so swap in that index.
+  const hasIndex = async (name) => {
+    const [[row]] = await conn.query(
+      `SELECT 1 AS present FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wrap_profiles' AND INDEX_NAME = ?
+       LIMIT 1`,
+      [name]
+    );
+    return Boolean(row);
+  };
+  if (await hasIndex('kind_login_year')) await conn.query('ALTER TABLE wrap_profiles DROP INDEX kind_login_year');
+  if (!(await hasIndex('login_account'))) {
+    await conn.query('ALTER TABLE wrap_profiles ADD KEY login_account (login, github_id, updated_at)');
+  }
 
   for (const table of ['wrap_profiles', 'wrapped_pages']) {
     const info = await columnInfo(table, 'slug');

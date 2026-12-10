@@ -75,6 +75,7 @@ const GITHUB_BLOB = t.object(
       'issuesOpened', 'reviewsGiven', 'activeDays', 'activeWeeks', 'distinctRepos', 'distinctLanguages',
       'followers', 'distinctOrgs', 'newReposCreated', 'comments', 'reposForked', 'mergeCommits',
       'directCommits', 'cleanupCommits', 'pullRequestsMerged', 'issuesClosed', 'peakWeekRepos',
+      'driveByRepos',
     ]),
     averages: numbers([
       'contributionsPerWeekAll', 'contributionsPerWeekActive', 'avgCommitSize', 'deletionRatio',

@@ -127,15 +127,6 @@ body{
 .tier-row.current .tier-range{color:var(--gold)}
 .tier-row .tier-mark{font-size:10px; color:var(--rose); margin-left:6px}
 
-/* language pie chart modal body */
-.pie-wrap{display:flex; flex-direction:column; align-items:center; gap:16px}
-.pie-svg{width:180px; height:180px}
-.pie-legend{display:flex; flex-direction:column; gap:7px; width:100%}
-.pie-legend .entry{display:flex; align-items:baseline; gap:8px; font-size:12px; min-width:0}
-.pie-legend .swatch{width:11px; height:11px; flex-shrink:0; border-radius:50%; box-shadow:0 0 4px currentColor; margin-top:3px}
-.pie-legend .lname{color:var(--text); overflow-wrap:anywhere; flex:1}
-.pie-legend .lname .lnet{display:block; font-size:10px; color:var(--text); opacity:.75; margin-top:1px}
-.pie-legend .lpct{color:var(--gold-dim); font-variant-numeric:tabular-nums; flex-shrink:0}
 
 /* tabs */
 .tabbar{display:flex; gap:2px; border-bottom:1px solid var(--gold-faint); margin-bottom:20px}
@@ -339,6 +330,12 @@ body{
   <div class="tab-panel" data-panel="code">
     <div class="section-head"><span>CODE SHAPE</span><span class="rule"></span></div>
     <div class="bento" id="code-bento"></div>
+    <div class="section-head"><span id="language-head">LANGUAGES</span><span class="rule"></span></div>
+    <div class="lang-scan">
+      <div class="lang-legend" id="language-sub-row" style="margin:0 0 10px; display:none"><span class="lpct" id="language-sub"></span></div>
+      <div class="lang-split-bar" id="language-split-bar"></div>
+      <div class="lang-legend" id="language-legend"></div>
+    </div>
   </div>
 
   <details class="accordion" style="margin-top:28px">
@@ -401,12 +398,15 @@ function wr4ppedNormalize(raw) {
     'early-bird': ['EARLY BIRD', 'MORNING'],
     'day-bee': ['DAY BEE', 'DAY']
   };
-  var POLYGLOT = { specialist: 'SPECIALIST', generalist: 'GENERALIST', polyglot: 'POLYGLOT' };
+  var ACCOUNT_AGE = { newborn: ['NEWBORN', '0–1 yrs'], toddler: ['TODDLER', '2–5 yrs'], preteen: ['PRE-TEEN', '6–9 yrs'], adolescent: ['ADOLESCENT', '10–13 yrs'], teenager: ['TEENAGER', '14–17 yrs'], adult: ['ADULT', '18+ yrs'] };
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
-    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time."
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
+    'Cleanup commits are default-branch commits that removed more lines than they added.',
+    'Repo storage is the current size of the repos you own, not a this-year figure.',
+    'Repos per active week counts the distinct repos you committed to (default branches only) in each week with at least one commit; issues closed counts issues you opened that were closed this year, by anyone.'
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
   function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
@@ -467,17 +467,16 @@ function wr4ppedNormalize(raw) {
   var bg = raw.badges || {};
   var wlb = bg.workLifeBalance || {};
   var sch = bg.schedule || {};
-  var pg = bg.polyglot || {};
+  var age = pick(ACCOUNT_AGE, (bg.accountAge || {}).id) || ['', ''];
   out.badges = {
     workLifeBalance: { id: pick(WLB, wlb.id) || '', weekendRatio: wlb.weekendRatio || 0 },
     schedule: { id: (pick(SCHEDULE, sch.id) || ['', ''])[0], bucket: (pick(SCHEDULE, sch.id) || ['', ''])[1], share: sch.share || 0 },
-    polyglot: { id: pick(POLYGLOT, pg.id) || '', languageCount: pg.languageCount || 0 }
+    accountAge: { id: age[0], range: age[1] }
   };
-  var top = null;
-  (raw.languagesByLines || []).forEach(function (l) {
-    if (!top || l.linesAdded + l.linesRemoved > top.linesAdded + top.linesRemoved) top = l;
-  });
-  out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
+  // GitHub reports disk usage in kilobytes; show it in the largest unit that keeps it >= 1.
+  var kb = raw.totals && typeof raw.totals.repoStorageKb === 'number' ? raw.totals.repoStorageKb : 0;
+  out.repoStorage = kb >= 1048576 ? (Math.round(kb / 104857.6) / 10) + ' GB'
+    : kb >= 1024 ? (Math.round(kb / 102.4) / 10) + ' MB' : Math.round(kb) + ' KB';
   var notes = NOTES.slice();
   var genDate = out.generatedAt ? out.generatedAt.slice(0, 10) : null;
   if (genDate && genDate <= year + '-12-31') {
@@ -576,7 +575,6 @@ function wr4ppedNormalize(raw) {
     // ---- badges ----
     var badgeGlyphs = { 'NIGHT OWL': '🦉', 'EARLY BIRD': '🐦', 'DAY BEE': '🐝' };
     var wlbGlyphs = { 'WLB WARRIOR': '🛡️', 'WEEKEND OPSEC': '🥶', 'SIDE QUEST GRINDER': '⚙️', 'GLUTTON FOR PUNISHMENT': '😈' };
-    var polyGlyphs = { 'SPECIALIST': '🎯', 'GENERALIST': '🧰', 'POLYGLOT': '🌐' };
     var badges = document.getElementById('badges');
 
     var wlbTiers = [
@@ -591,13 +589,13 @@ function wr4ppedNormalize(raw) {
       { name: 'DAY BEE', range: 'everything else', glyph: badgeGlyphs['DAY BEE'] }
     ];
 
-    function addBadge(glyph, id, meta, onClick){
+    function addBadge(glyph, id, meta, onClick, target){
       var b = el('<div class="badge" tabindex="0" role="button"><span class="glyph">'+glyph+'</span><span class="info"><div class="id">'+id+'</div><div class="meta">'+meta+'</div></span></div>');
       if (onClick) {
         b.addEventListener('click', onClick);
         b.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } });
       }
-      badges.appendChild(b);
+      (target || badges).appendChild(b);
     }
 
     addBadge(
@@ -613,15 +611,45 @@ function wr4ppedNormalize(raw) {
       function(){ openModal('SCHEDULE', pct(data.badges.schedule.share) + ' of commits fell in the ' + data.badges.schedule.bucket.toLowerCase() + ' window (by each commit’s own local time)', scheduleTiers, data.badges.schedule.id); }
     );
     var langColors = ['#f4c95d', '#ff6f91', '#d9d9f0', '#7ee787', '#8aa5ff', '#ffa7d1'];
-    var langs = data.languages || data.topLanguages || [];
+    var langs = (data.languages || data.topLanguages || []).slice().sort(function(a, b){ return b.weight - a.weight; });
     var langTotal = langs.reduce(function(sum, l){ return sum + l.weight; }, 0) || 1;
 
-    addBadge(
-      polyGlyphs[data.badges.polyglot.id] || '🏷️',
-      data.badges.polyglot.id,
-      data.badges.polyglot.languageCount + ' languages — tap me',
-      function(){ openPieModal(); }
-    );
+    // Top five languages: widths fill the bar, percentages are each language's share of all commits.
+    var langBar = document.getElementById('language-split-bar');
+    var langLegend = document.getElementById('language-legend');
+    var langTop = langs.slice(0, 5);
+    var langTopTotal = langTop.reduce(function(sum, l){ return sum + l.weight; }, 0) || 1;
+    document.getElementById('language-head').textContent = langs.length > 5 ? 'TOP 5 LANGUAGES' : 'LANGUAGES';
+    if (langs.length > 5) {
+      document.getElementById('language-sub').textContent = 'OUT OF ' + langs.length + ' TOTAL';
+      document.getElementById('language-sub-row').style.display = '';
+    }
+    langTop.forEach(function(l, i){
+      var color = langColors[i % langColors.length];
+      var share = l.weight / langTotal;
+      langBar.appendChild(el('<div class="seg" style="width:'+(l.weight / langTopTotal * 100)+'%; background:'+color+'" title="'+l.name+': '+pct(share)+'"></div>'));
+      langLegend.appendChild(el(
+        '<div class="entry"><span class="swatch" style="background:'+color+'"></span>' +
+        '<span class="lname">'+l.name+'</span><span class="lpct">'+pct(share)+'</span></div>'
+      ));
+    });
+    var ageGlyphs = { 'NEWBORN': '🍼', 'TODDLER': '🧸', 'PRE-TEEN': '🎒', 'ADOLESCENT': '🛹', 'TEENAGER': '🎧', 'ADULT': '🎓' };
+    var ageTiers = [
+      { name: 'NEWBORN', range: '0 – 1 yrs', glyph: ageGlyphs['NEWBORN'] },
+      { name: 'TODDLER', range: '2 – 5 yrs', glyph: ageGlyphs['TODDLER'] },
+      { name: 'PRE-TEEN', range: '6 – 9 yrs', glyph: ageGlyphs['PRE-TEEN'] },
+      { name: 'ADOLESCENT', range: '10 – 13 yrs', glyph: ageGlyphs['ADOLESCENT'] },
+      { name: 'TEENAGER', range: '14 – 17 yrs', glyph: ageGlyphs['TEENAGER'] },
+      { name: 'ADULT', range: '18+ yrs', glyph: ageGlyphs['ADULT'] }
+    ];
+    if (data.badges.accountAge.id) {
+      addBadge(
+        ageGlyphs[data.badges.accountAge.id] || '🏷️',
+        data.badges.accountAge.id,
+        data.badges.accountAge.range + ' on GitHub — tap me',
+        function(){ openModal('Account age', 'This GitHub account is ' + data.badges.accountAge.range + ' old', ageTiers, data.badges.accountAge.id); }
+      );
+    }
 
     // ---- badge threshold modal ----
     var overlay = document.getElementById('modal-overlay');
@@ -629,50 +657,7 @@ function wr4ppedNormalize(raw) {
     var modalSub = document.getElementById('modal-sub');
     var modalTiers = document.getElementById('modal-tiers');
 
-    var linesByLang = {};
-    (data.languagesByLines || []).forEach(function(l){ linesByLang[l.name] = l; });
 
-    function openPieModal(){
-      modalTitle.textContent = 'LANGUAGE BREAKDOWN';
-      modalSub.textContent = data.badges.polyglot.languageCount + ' languages, by commit share';
-      modalTiers.innerHTML = '';
-      var wrap = el('<div class="pie-wrap"></div>');
-      var svgParts = [];
-      var cx = 90, cy = 90, r = 80, startAngle = -90;
-      langs.forEach(function(l, i){
-        var share = l.weight / langTotal;
-        var sweep = share * 360;
-        var endAngle = startAngle + sweep;
-        var largeArc = sweep > 180 ? 1 : 0;
-        var x1 = cx + r * Math.cos(startAngle * Math.PI / 180);
-        var y1 = cy + r * Math.sin(startAngle * Math.PI / 180);
-        var x2 = cx + r * Math.cos(endAngle * Math.PI / 180);
-        var y2 = cy + r * Math.sin(endAngle * Math.PI / 180);
-        var color = langColors[i % langColors.length];
-        if (sweep >= 359.999) {
-          svgParts.push('<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+color+'"></circle>');
-        } else {
-          svgParts.push('<path d="M'+cx+','+cy+' L'+x1+','+y1+' A'+r+','+r+' 0 '+largeArc+' 1 '+x2+','+y2+' Z" fill="'+color+'"><title>'+l.name+': '+pct(share)+'</title></path>');
-        }
-        startAngle = endAngle;
-      });
-      var svg = el('<svg class="pie-svg" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">'+svgParts.join('')+'</svg>');
-      wrap.appendChild(svg);
-      var legend = el('<div class="pie-legend"></div>');
-      langs.forEach(function(l, i){
-        var share = l.weight / langTotal;
-        var color = langColors[i % langColors.length];
-        var lineInfo = linesByLang[l.name];
-        var netHtml = lineInfo ? '<span class="lnet">'+(lineInfo.netLines>=0?'+':'')+fmt(lineInfo.netLines)+' net lines</span>' : '';
-        legend.appendChild(el(
-          '<div class="entry"><span class="swatch" style="background:'+color+'; color:'+color+'"></span>' +
-          '<span class="lname">'+l.name+netHtml+'</span><span class="lpct">'+pct(share)+'</span></div>'
-        ));
-      });
-      wrap.appendChild(legend);
-      modalTiers.appendChild(wrap);
-      overlay.hidden = false;
-    }
 
     function openModal(title, sub, tiers, currentId){
       modalTitle.textContent = title;
@@ -751,6 +736,12 @@ function wr4ppedNormalize(raw) {
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeDays)+'</div><div class="label">ACTIVE DAYS</div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeWeeks)+'</div><div class="label">ACTIVE WEEKS</div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.distinctOrgs)+'</div><div class="label">ORGANIZATIONS</div></div>'));
+    ab.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+data.averages.reposPerActiveWeek+'</span><span class="label">REPOS / ACTIVE WEEK</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.peakWeekRepos)+'</span><span class="label">MOST REPOS IN A WEEK</span></div>'+(data.totals.driveByRepos > 0 ? '<div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.driveByRepos)+'</span><span class="label">DRIVE-BY REPOS (1 COMMIT)</span></div>' : '')+'</div>'));
+    ab.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.pullRequestsMerged)+'</span><span class="label">PULL REQUESTS MERGED</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.issuesClosed)+'</span><span class="label">ISSUES CLOSED</span></div></div>'));
+    ab.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.gistsPublic)+'</span><span class="label">PUBLIC GISTS</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.gistsSecret)+'</span><span class="label">SECRET GISTS</span></div></div>'));
+    if (!data.isWorkProfile) {
+      ab.appendChild(el('<div class="tile c1"><div class="num">'+data.repoStorage+'</div><div class="label">REPO STORAGE (CURRENT)</div></div>'));
+    }
     ab.appendChild(el('<div class="tile stacked c2"><div class="row"><span class="num">'+data.averages.contributionsPerWeekActive+'</span><span class="label">AVG CONTRIBUTIONS / ACTIVE WEEK</span></div><div class="row" style="margin-top:6px"><span class="num">'+data.averages.contributionsPerWeekAll+'</span><span class="label">AVG CONTRIBUTIONS / CALENDAR WEEK</span></div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.busiest.day.count)+'</div><div class="label">PEAK DAY — '+data.busiest.day.date+'</div></div>'));
 
@@ -822,9 +813,7 @@ function wr4ppedNormalize(raw) {
     cb.appendChild(el('<div class="tile hero amber c1 r2"><div class="num">'+data.averages.avgCommitSize+'</div><div class="label">AVG COMMIT SIZE (LINES)</div></div>'));
     cb.appendChild(el('<div class="tile c1"><div class="num">'+data.averages.codeVelocity+'</div><div class="label">LINES / ACTIVE DAY</div></div>'));
     cb.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.mergeCommits)+'</span><span class="label">MERGE COMMITS</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.directCommits)+'</span><span class="label">DIRECT COMMITS</span></div></div>'));
-    if (data.topLanguageByLines) {
-      cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">TOP LANGUAGE (BY LINES)</div></div>'));
-    }
+    cb.appendChild(el('<div class="tile c2"><div class="num">'+fmt(data.totals.cleanupCommits)+'</div><div class="label">CLEANUP COMMITS</div></div>'));
 
 
     var notes = document.getElementById('notes');

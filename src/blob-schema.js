@@ -74,13 +74,13 @@ const GITHUB_BLOB = t.object(
       'contributions', 'commits', 'linesAdded', 'linesRemoved', 'netLines', 'pullRequestsOpened',
       'issuesOpened', 'reviewsGiven', 'activeDays', 'activeWeeks', 'distinctRepos', 'distinctLanguages',
       'followers', 'distinctOrgs', 'newReposCreated', 'comments', 'reposForked', 'mergeCommits',
-      'directCommits', 'coAuthoredCommits',
+      'directCommits', 'cleanupCommits', 'pullRequestsMerged', 'issuesClosed', 'peakWeekRepos',
+      'driveByRepos', 'gistsPublic', 'gistsSecret', 'repoStorageKb',
     ]),
     averages: numbers([
       'contributionsPerWeekAll', 'contributionsPerWeekActive', 'avgCommitSize', 'deletionRatio',
-      'reviewToPrRatio', 'mergeRatio', 'codeVelocity',
+      'reviewToPrRatio', 'mergeRatio', 'codeVelocity', 'reposPerActiveWeek',
     ]),
-    aiCoAuthorship: numbers(['individual', 'claude', 'cursor', 'codex']),
     streaks: t.object(
       { longest: span(), longestGap: span(), streakAtYearEnd: t.int({ min: 0 }) },
       { strict: true, required: ['longest', 'longestGap', 'streakAtYearEnd'] }
@@ -106,8 +106,8 @@ const GITHUB_BLOB = t.object(
           { strict: true }
         ),
         schedule: t.object({ id: t.oneOf(['night-owl', 'early-bird', 'day-bee']), share: t.number() }, { strict: true }),
-        polyglot: t.object(
-          { id: t.oneOf(['specialist', 'generalist', 'polyglot']), languageCount: t.int({ min: 0 }) },
+        accountAge: t.object(
+          { id: t.oneOf(['newborn', 'toddler', 'preteen', 'adolescent', 'teenager', 'adult']) },
           { strict: true }
         ),
       },
@@ -118,17 +118,11 @@ const GITHUB_BLOB = t.object(
     languages: t.array(
       t.object({ name: language(), weight: t.number() }, { strict: true, required: ['name', 'weight'] })
     ),
-    languagesByLines: t.array(
-      t.object(
-        { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
-        { strict: true, required: ['name', 'linesAdded', 'linesRemoved', 'netLines'] }
-      )
-    ),
   },
   {
     required: [
       'login', 'year', 'totals', 'timeZone', 'generatedAt',
-      'streaks', 'busiest', 'averages', 'aiCoAuthorship', 'biggestCommit',
+      'streaks', 'busiest', 'averages', 'biggestCommit',
     ],
     strict: true,
   }

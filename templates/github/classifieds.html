@@ -120,13 +120,6 @@ a, .a{color:var(--link); text-decoration:underline}
 .lang-legend .lname{color:var(--link); text-decoration:underline}
 .lang-legend .lpct{color:var(--muted)}
 
-.ai-table{display:flex; flex-direction:column}
-.ai-row{display:flex; justify-content:space-between; gap:10px; padding:3px 0; border-bottom:1px dotted #e0e0e0; font-size:15px}
-.ai-row .name{color:var(--link); text-decoration:underline; text-transform:lowercase}
-.ai-row .right{display:flex; gap:12px}
-.ai-row .count{font-weight:bold}
-.ai-row .pct{color:var(--muted); min-width:46px; text-align:right}
-
 .accordion{margin-top:20px; border:1px solid var(--grey-line); padding:6px 10px; font-size:14px; background:#fafafa}
 .accordion summary{cursor:pointer; color:var(--link); text-decoration:underline}
 .accordion .notes{margin-top:6px}
@@ -204,8 +197,6 @@ a, .a{color:var(--link); text-decoration:underline}
   <div class="tab-panel" data-panel="code">
     <div class="section-head">code</div>
     <div class="bento" id="code-bento"></div>
-    <div class="section-head">ai co-authorship</div>
-    <div class="ai-table" id="ai-table"></div>
   </div>
 
   <details class="accordion">
@@ -273,9 +264,7 @@ function wr4ppedNormalize(raw) {
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
-    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
-    'Co-authored commits only count commits whose message carries a Co-authored-by trailer — this undercounts real pairing/collaboration that never got that trailer added.',
-    'AI co-authorship (Individual/Claude/Cursor/Codex) is matched by name/email pattern on co-author trailers and may miss a tool if its trailer format changes; Individual means no AI-tool trailer was found, not that no one else co-authored the commit.'
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time."
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
   function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
@@ -618,21 +607,6 @@ function wr4ppedNormalize(raw) {
     if (data.topLanguageByLines) {
       cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">Top language (by lines)</div></div>'));
     }
-
-    var aiTable = document.getElementById('ai-table');
-    var aiRows = [
-      ['Individual', data.aiCoAuthorship.individual],
-      ['Claude', data.aiCoAuthorship.claude],
-      ['Cursor', data.aiCoAuthorship.cursor],
-      ['Codex', data.aiCoAuthorship.codex]
-    ];
-    aiRows.forEach(function(row){
-      var share = data.totals.commits ? row[1] / data.totals.commits : 0;
-      aiTable.appendChild(el(
-        '<div class="ai-row"><span class="name">'+row[0]+'</span>' +
-        '<span class="right"><span class="count">'+fmt(row[1])+'</span><span class="pct">'+pct(share)+'</span></span></div>'
-      ));
-    });
 
     var notes = document.getElementById('notes');
     (data.methodologyNotes || []).forEach(function(n){

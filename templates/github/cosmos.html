@@ -462,7 +462,7 @@ function wr4ppedNormalize(raw) {
       function(){ openModal('Schedule', pct(data.badges.schedule.share) + ' of commits fell in the ' + data.badges.schedule.bucket.toLowerCase() + ' window (by each commit’s own local time)', scheduleTiers, data.badges.schedule.id); }
     );
     var langColors = ['#ffff66', '#6699ff', '#ff4444', '#66ff66', '#cc88ff', '#ffffff'];
-    var langs = data.languages || data.topLanguages || [];
+    var langs = (data.languages || data.topLanguages || []).slice().sort(function(a, b){ return b.weight - a.weight; });
     var langTotal = langs.reduce(function(sum, l){ return sum + l.weight; }, 0) || 1;
 
     // Top five languages: widths fill the bar, percentages are each language's share of all commits.

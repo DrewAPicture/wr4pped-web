@@ -96,7 +96,7 @@ function addGetYourOwn(html) {
   return `${GET_YOUR_OWN_HEAD}\n${html.slice(0, at)}\n${GET_YOUR_OWN_LINK}${html.slice(at)}`;
 }
 
-// Removes ?theme= from the address bar once the page is showing, so a shared or reloaded
+// Removes ?theme= from the address bar as the page loads, so a shared or reloaded
 // link (the homepage ticker adds one) gets a random theme like any other view. Other
 // params and the hash stay. It's a nonce'd script: the page CSP blocks any other kind.
 function stripThemeParamScript(nonce) {

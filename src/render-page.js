@@ -96,11 +96,11 @@ function addGetYourOwn(html) {
   return `${GET_YOUR_OWN_HEAD}\n${html.slice(0, at)}\n${GET_YOUR_OWN_LINK}${html.slice(at)}`;
 }
 
-// Removes ?theme= from the address bar as the page loads, so a shared or reloaded
-// link (the homepage ticker adds one) gets a random theme like any other view. Other
-// params and the hash stay. It's a nonce'd script: the page CSP blocks any other kind.
-function stripThemeParamScript(nonce) {
-  return `<script nonce="${nonce}">(function(){try{var u=new URL(location.href);if(!u.searchParams.has('theme'))return;u.searchParams.delete('theme');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}catch(e){}})();</script>`;
+// Removes the whole query string (such as the homepage ticker's ?theme=) from the address
+// bar as the page loads, so a shared or reloaded link gets a random theme like any other
+// view. The hash stays. It's a nonce'd script: the page CSP blocks any other kind.
+function stripQueryScript(nonce) {
+  return `<script nonce="${nonce}">(function(){try{if(!location.search)return;history.replaceState(history.state,'',location.pathname+location.hash)}catch(e){}})();</script>`;
 }
 
 // Parses (MariaDB returns JSON columns as text) and validates stored wrap data. Data
@@ -135,7 +135,7 @@ function renderWrapPage(res, { kind, theme, data, meta }) {
   const dataJson = jsonForScript(data);
   html = html.replace('__DATA__', () => dataJson);
   html = addGetYourOwn(html);
-  html = `${stripThemeParamScript(nonce)}\n${html}`;
+  html = `${stripQueryScript(nonce)}\n${html}`;
   if (meta) html = `${metaTags(meta)}\n${html}`;
 
   res.set('Content-Type', 'text/html; charset=utf-8');

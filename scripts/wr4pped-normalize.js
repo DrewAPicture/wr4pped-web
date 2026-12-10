@@ -36,13 +36,14 @@ function wr4ppedNormalize(raw) {
     'early-bird': ['EARLY BIRD', 'MORNING'],
     'day-bee': ['DAY BEE', 'DAY']
   };
-  var POLYGLOT = { specialist: 'SPECIALIST', generalist: 'GENERALIST', polyglot: 'POLYGLOT' };
+  var ACCOUNT_AGE = { newborn: ['NEWBORN', '0–1 yrs'], toddler: ['TODDLER', '2–5 yrs'], child: ['CHILD', '6–9 yrs'], adolescent: ['ADOLESCENT', '10–13 yrs'], teenager: ['TEENAGER', '14–17 yrs'], adult: ['ADULT', '18+ yrs'] };
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
     "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
     'Cleanup commits are default-branch commits that removed more lines than they added.',
+    'Repo storage is the current size of the repos you own, not a this-year figure.',
     'Repos per active week counts the distinct repos you committed to (default branches only) in each week with at least one commit; issues closed counts issues you opened that were closed this year, by anyone.'
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
@@ -104,17 +105,21 @@ function wr4ppedNormalize(raw) {
   var bg = raw.badges || {};
   var wlb = bg.workLifeBalance || {};
   var sch = bg.schedule || {};
-  var pg = bg.polyglot || {};
+  var age = pick(ACCOUNT_AGE, (bg.accountAge || {}).id) || ['', ''];
   out.badges = {
     workLifeBalance: { id: pick(WLB, wlb.id) || '', weekendRatio: wlb.weekendRatio || 0 },
     schedule: { id: (pick(SCHEDULE, sch.id) || ['', ''])[0], bucket: (pick(SCHEDULE, sch.id) || ['', ''])[1], share: sch.share || 0 },
-    polyglot: { id: pick(POLYGLOT, pg.id) || '', languageCount: pg.languageCount || 0 }
+    accountAge: { id: age[0], range: age[1] }
   };
   var top = null;
   (raw.languagesByLines || []).forEach(function (l) {
     if (!top || l.linesAdded + l.linesRemoved > top.linesAdded + top.linesRemoved) top = l;
   });
   out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
+  // GitHub reports disk usage in kilobytes; show it in the largest unit that keeps it >= 1.
+  var kb = raw.totals && typeof raw.totals.repoStorageKb === 'number' ? raw.totals.repoStorageKb : 0;
+  out.repoStorage = kb >= 1048576 ? (Math.round(kb / 104857.6) / 10) + ' GB'
+    : kb >= 1024 ? (Math.round(kb / 102.4) / 10) + ' MB' : Math.round(kb) + ' KB';
   var notes = NOTES.slice();
   var genDate = out.generatedAt ? out.generatedAt.slice(0, 10) : null;
   if (genDate && genDate <= year + '-12-31') {

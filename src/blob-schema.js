@@ -75,7 +75,7 @@ const GITHUB_BLOB = t.object(
       'issuesOpened', 'reviewsGiven', 'activeDays', 'activeWeeks', 'distinctRepos', 'distinctLanguages',
       'followers', 'distinctOrgs', 'newReposCreated', 'comments', 'reposForked', 'mergeCommits',
       'directCommits', 'cleanupCommits', 'pullRequestsMerged', 'issuesClosed', 'peakWeekRepos',
-      'driveByRepos',
+      'driveByRepos', 'gistsPublic', 'gistsSecret', 'repoStorageKb',
     ]),
     averages: numbers([
       'contributionsPerWeekAll', 'contributionsPerWeekActive', 'avgCommitSize', 'deletionRatio',
@@ -106,8 +106,8 @@ const GITHUB_BLOB = t.object(
           { strict: true }
         ),
         schedule: t.object({ id: t.oneOf(['night-owl', 'early-bird', 'day-bee']), share: t.number() }, { strict: true }),
-        polyglot: t.object(
-          { id: t.oneOf(['specialist', 'generalist', 'polyglot']), languageCount: t.int({ min: 0 }) },
+        accountAge: t.object(
+          { id: t.oneOf(['newborn', 'toddler', 'child', 'adolescent', 'teenager', 'adult']) },
           { strict: true }
         ),
       },

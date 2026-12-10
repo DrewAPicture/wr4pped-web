@@ -107,7 +107,7 @@ const GITHUB_BLOB = t.object(
         ),
         schedule: t.object({ id: t.oneOf(['night-owl', 'early-bird', 'day-bee']), share: t.number() }, { strict: true }),
         accountAge: t.object(
-          { id: t.oneOf(['newborn', 'toddler', 'child', 'adolescent', 'teenager', 'adult']) },
+          { id: t.oneOf(['newborn', 'toddler', 'preteen', 'adolescent', 'teenager', 'adult']) },
           { strict: true }
         ),
       },
@@ -117,12 +117,6 @@ const GITHUB_BLOB = t.object(
     weekdayCounts: t.array(t.int({ min: 0 }), { minLength: 7, maxLength: 7 }),
     languages: t.array(
       t.object({ name: language(), weight: t.number() }, { strict: true, required: ['name', 'weight'] })
-    ),
-    languagesByLines: t.array(
-      t.object(
-        { name: language(), linesAdded: t.number(), linesRemoved: t.number(), netLines: t.number() },
-        { strict: true, required: ['name', 'linesAdded', 'linesRemoved', 'netLines'] }
-      )
     ),
   },
   {

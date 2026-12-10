@@ -36,7 +36,7 @@ function wr4ppedNormalize(raw) {
     'early-bird': ['EARLY BIRD', 'MORNING'],
     'day-bee': ['DAY BEE', 'DAY']
   };
-  var ACCOUNT_AGE = { newborn: ['NEWBORN', '0–1 yrs'], toddler: ['TODDLER', '2–5 yrs'], child: ['CHILD', '6–9 yrs'], adolescent: ['ADOLESCENT', '10–13 yrs'], teenager: ['TEENAGER', '14–17 yrs'], adult: ['ADULT', '18+ yrs'] };
+  var ACCOUNT_AGE = { newborn: ['NEWBORN', '0–1 yrs'], toddler: ['TODDLER', '2–5 yrs'], preteen: ['PRE-TEEN', '6–9 yrs'], adolescent: ['ADOLESCENT', '10–13 yrs'], teenager: ['TEENAGER', '14–17 yrs'], adult: ['ADULT', '18+ yrs'] };
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
@@ -111,11 +111,6 @@ function wr4ppedNormalize(raw) {
     schedule: { id: (pick(SCHEDULE, sch.id) || ['', ''])[0], bucket: (pick(SCHEDULE, sch.id) || ['', ''])[1], share: sch.share || 0 },
     accountAge: { id: age[0], range: age[1] }
   };
-  var top = null;
-  (raw.languagesByLines || []).forEach(function (l) {
-    if (!top || l.linesAdded + l.linesRemoved > top.linesAdded + top.linesRemoved) top = l;
-  });
-  out.topLanguageByLines = top ? { name: top.name, linesAdded: top.linesAdded, linesRemoved: top.linesRemoved } : null;
   // GitHub reports disk usage in kilobytes; show it in the largest unit that keeps it >= 1.
   var kb = raw.totals && typeof raw.totals.repoStorageKb === 'number' ? raw.totals.repoStorageKb : 0;
   out.repoStorage = kb >= 1048576 ? (Math.round(kb / 104857.6) / 10) + ' GB'

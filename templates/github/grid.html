@@ -291,14 +291,6 @@ body{
 .lang-legend .lname{color:var(--text); overflow-wrap:anywhere}
 .lang-legend .lpct{color:var(--ice); font-variant-numeric:tabular-nums; flex-shrink:0}
 
-.ai-table{display:flex; flex-direction:column; border:1px solid var(--line); background:var(--glass)}
-.ai-row{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 16px; font-size:14px; min-width:0; border-bottom:1px solid rgba(125,233,255,0.12)}
-.ai-row:last-child{border-bottom:none}
-.ai-row .name{color:var(--text); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:13px}
-.ai-row .right{display:flex; align-items:center; gap:12px; flex-shrink:0}
-.ai-row .count{font-family:"Orbitron",sans-serif; color:var(--ice); font-variant-numeric:tabular-nums; font-size:13px}
-.ai-row .pct{color:var(--muted); font-variant-numeric:tabular-nums; font-size:13px; min-width:46px; text-align:right}
-
 .accordion{border:1px solid var(--line); background:var(--glass2)}
 .accordion summary{
   padding:12px 16px; cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px;
@@ -382,9 +374,6 @@ body{
   <div class="tab-panel" data-panel="code">
     <div class="section-head"><span>Code shape</span><span class="rule"></span></div>
     <div class="bento" id="code-bento"></div>
-
-    <div class="section-head"><span>AI co-authorship</span><span class="rule"></span></div>
-    <div class="ai-table" id="ai-table"></div>
   </div>
 
   <details class="accordion" style="margin-top:30px">
@@ -452,9 +441,7 @@ function wr4ppedNormalize(raw) {
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
-    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
-    'Co-authored commits only count commits whose message carries a Co-authored-by trailer — this undercounts real pairing/collaboration that never got that trailer added.',
-    'AI co-authorship (Individual/Claude/Cursor/Codex) is matched by name/email pattern on co-author trailers and may miss a tool if its trailer format changes; Individual means no AI-tool trailer was found, not that no one else co-authored the commit.'
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time."
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
   function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
@@ -800,21 +787,6 @@ function wr4ppedNormalize(raw) {
     if (data.topLanguageByLines) {
       cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">Top language (by lines)</div></div>'));
     }
-
-    var aiTable = document.getElementById('ai-table');
-    var aiRows = [
-      ['Individual', data.aiCoAuthorship.individual],
-      ['Claude', data.aiCoAuthorship.claude],
-      ['Cursor', data.aiCoAuthorship.cursor],
-      ['Codex', data.aiCoAuthorship.codex]
-    ];
-    aiRows.forEach(function(row){
-      var share = data.totals.commits ? row[1] / data.totals.commits : 0;
-      aiTable.appendChild(el(
-        '<div class="ai-row"><span class="name">'+row[0]+'</span>' +
-        '<span class="right"><span class="count">'+fmt(row[1])+'</span><span class="pct">'+pct(share)+'</span></span></div>'
-      ));
-    });
 
     var notes = document.getElementById('notes');
     (data.methodologyNotes || []).forEach(function(n){

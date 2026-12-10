@@ -41,7 +41,9 @@ function wr4ppedNormalize(raw) {
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
-    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time."
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
+    'Cleanup commits are default-branch commits that removed more lines than they added.',
+    'Repos per active week counts the distinct repos you committed to (default branches only) in each week with at least one commit; issues closed counts issues you opened that were closed this year, by anyone.'
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
   function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }

@@ -74,11 +74,11 @@ const GITHUB_BLOB = t.object(
       'contributions', 'commits', 'linesAdded', 'linesRemoved', 'netLines', 'pullRequestsOpened',
       'issuesOpened', 'reviewsGiven', 'activeDays', 'activeWeeks', 'distinctRepos', 'distinctLanguages',
       'followers', 'distinctOrgs', 'newReposCreated', 'comments', 'reposForked', 'mergeCommits',
-      'directCommits',
+      'directCommits', 'cleanupCommits', 'pullRequestsMerged', 'issuesClosed', 'peakWeekRepos',
     ]),
     averages: numbers([
       'contributionsPerWeekAll', 'contributionsPerWeekActive', 'avgCommitSize', 'deletionRatio',
-      'reviewToPrRatio', 'mergeRatio', 'codeVelocity',
+      'reviewToPrRatio', 'mergeRatio', 'codeVelocity', 'reposPerActiveWeek',
     ]),
     streaks: t.object(
       { longest: span(), longestGap: span(), streakAtYearEnd: t.int({ min: 0 }) },

@@ -406,7 +406,9 @@ function wr4ppedNormalize(raw) {
   var NOTES = [
     "Reviews given is approximate — counts PRs reviewed, not individual review submissions (GitHub's search API has no direct review-event count).",
     'Lines added/removed cover default-branch commits only; merge commits often report 0 additions/deletions by Git convention.',
-    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time."
+    "Schedule badge (Night Owl / Early Bird / Day Bee) is based on each commit's own local timezone offset, not UTC or the generating machine's local time.",
+    'Cleanup commits are default-branch commits that removed more lines than they added.',
+    'Repos per active week counts the distinct repos you committed to (default branches only) in each week with at least one commit; issues closed counts issues you opened that were closed this year, by anyone.'
   ];
   // Own-property lookup, so an ID like "constructor" can't match a built-in.
   function pick(map, id) { return Object.prototype.hasOwnProperty.call(map, id) ? map[id] : undefined; }
@@ -751,6 +753,8 @@ function wr4ppedNormalize(raw) {
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeDays)+'</div><div class="label">ACTIVE DAYS</div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.activeWeeks)+'</div><div class="label">ACTIVE WEEKS</div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.distinctOrgs)+'</div><div class="label">ORGANIZATIONS</div></div>'));
+    ab.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+data.averages.reposPerActiveWeek+'</span><span class="label">REPOS / ACTIVE WEEK</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.peakWeekRepos)+'</span><span class="label">MOST REPOS IN A WEEK</span></div></div>'));
+    ab.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.pullRequestsMerged)+'</span><span class="label">PULL REQUESTS MERGED</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.issuesClosed)+'</span><span class="label">ISSUES CLOSED</span></div></div>'));
     ab.appendChild(el('<div class="tile stacked c2"><div class="row"><span class="num">'+data.averages.contributionsPerWeekActive+'</span><span class="label">AVG CONTRIBUTIONS / ACTIVE WEEK</span></div><div class="row" style="margin-top:6px"><span class="num">'+data.averages.contributionsPerWeekAll+'</span><span class="label">AVG CONTRIBUTIONS / CALENDAR WEEK</span></div></div>'));
     ab.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.busiest.day.count)+'</div><div class="label">PEAK DAY — '+data.busiest.day.date+'</div></div>'));
 
@@ -822,6 +826,7 @@ function wr4ppedNormalize(raw) {
     cb.appendChild(el('<div class="tile hero amber c1 r2"><div class="num">'+data.averages.avgCommitSize+'</div><div class="label">AVG COMMIT SIZE (LINES)</div></div>'));
     cb.appendChild(el('<div class="tile c1"><div class="num">'+data.averages.codeVelocity+'</div><div class="label">LINES / ACTIVE DAY</div></div>'));
     cb.appendChild(el('<div class="tile c1 stacked"><div class="row"><span class="num">'+fmt(data.totals.mergeCommits)+'</span><span class="label">MERGE COMMITS</span></div><div class="row" style="margin-top:6px"><span class="num">'+fmt(data.totals.directCommits)+'</span><span class="label">DIRECT COMMITS</span></div></div>'));
+    cb.appendChild(el('<div class="tile c1"><div class="num">'+fmt(data.totals.cleanupCommits)+'</div><div class="label">CLEANUP COMMITS</div></div>'));
     if (data.topLanguageByLines) {
       cb.appendChild(el('<div class="tile c1"><div class="num">'+data.topLanguageByLines.name+'</div><div class="label">TOP LANGUAGE (BY LINES)</div></div>'));
     }

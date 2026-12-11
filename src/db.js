@@ -72,15 +72,18 @@ async function initSchema() {
     )
   `);
 
-  // Gist-challenge proofs for POST /api/wraps (see README "Publishing from the skill").
-  // pending -> verified (publish code issued, owner recorded) -> used (published).
+  // Gist-challenge proofs for the skill's publish and unpublish calls (see README
+  // "Publishing and unpublishing from the skill"). Each challenge is issued for one action,
+  // and the code it yields works only on that action's endpoint.
+  // pending -> verified (code issued, owner recorded) -> used (published or unpublished).
   // Expiry columns are DATETIME, always written and compared with UTC_TIMESTAMP() in SQL,
   // so neither the app's clock, the session time zone nor TIMESTAMP auto-update rules can
   // move them. Expired rows are deleted opportunistically when new challenges are issued.
   // `attempts` counts verifies that reached the GitHub fetch; verify stops at a fixed cap.
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS publish_challenges (
+    CREATE TABLE IF NOT EXISTS wrap_challenges (
       challenge CHAR(64) PRIMARY KEY,
+      action ENUM('publish', 'unpublish') NOT NULL,
       secret_hash CHAR(64) NOT NULL,
       status ENUM('pending', 'verified', 'used') NOT NULL DEFAULT 'pending',
       github_id BIGINT UNSIGNED NULL,
@@ -176,6 +179,11 @@ async function migrateWithConnection(conn) {
     await backfill(table);
     await conn.query(`ALTER TABLE ${table} MODIFY slug CHAR(8) NOT NULL`);
   }
+
+  // Challenges were publish-only in publish_challenges; they now live in wrap_challenges
+  // with an action. Its rows are short-lived (10 minutes), so dropping it only fails a
+  // publish that is mid-flight during the deploy, which the skill retries from scratch.
+  await conn.query('DROP TABLE IF EXISTS publish_challenges');
 
   // Wraps used to store a theme picked at publish time; pages now pick one on every view
   // (src/routes/public.js), so the column is gone.

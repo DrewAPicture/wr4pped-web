@@ -35,10 +35,22 @@ app.use(cookieParser());
 // The homepage and dashboard HTML live in pages/, not public/, so they're only reachable
 // through the routes below (with stamped asset URLs and the dashboard's login check).
 // The old URLs redirect before static, and index: false keeps "/" on its route, so stale
-// copies left in public/ by an earlier deploy are never served.
+// copies left in public/ by an earlier deploy are never served. Static also skips any .html
+// path (checked decoded, as static resolves it), so /%69ndex.html or //index.html can't
+// reach a stale copy either.
 app.get('/index.html', (req, res) => res.redirect(301, '/'));
 app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+const serveStatic = express.static(path.join(__dirname, 'public'), { index: false });
+app.use((req, res, next) => {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(req.path);
+  } catch {
+    return next();
+  }
+  if (/\.html$/i.test(decoded)) return next();
+  serveStatic(req, res, next);
+});
 
 // Cache-busting: local .css/.js URLs in the homepage and dashboard get ?v=<boot time>, so
 // each deploy (which restarts the app) changes them and no cache can pair new HTML with an

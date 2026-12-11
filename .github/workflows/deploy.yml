@@ -44,6 +44,18 @@ jobs:
           ref: ${{ github.event_name == 'push' && github.sha || 'prod' }}
           path: app
 
+      # A re-run of an old push run keeps its original commit; don't let it
+      # put an older release back on live once prod has moved on.
+      - name: Check the pushed commit is still prod
+        if: github.event_name == 'push'
+        working-directory: app
+        run: |
+          tip="$(git ls-remote origin refs/heads/prod | cut -f1)"
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "::error::prod is now at ${tip:-unknown}, not $GITHUB_SHA; not deploying an older commit. Run Deploy by hand to deploy prod's tip." >&2
+            exit 1
+          fi
+
       # The deploy script comes from the ref the run starts from (prod on a
       # push), so a manual run from main works before the script is released.
       - name: Checkout deploy script

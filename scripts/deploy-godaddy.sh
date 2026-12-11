@@ -25,7 +25,7 @@ case "$PUBLISH" in
   true|false|only) ;;
   *) echo "::error::PUBLISH must be true, false or only (got '$PUBLISH')" >&2; exit 1 ;;
 esac
-POLL_SECONDS=5
+POLL_SECONDS=10  # stays under the 10 requests/minute low end of the rate limit
 POLL_TIMEOUT_SECONDS=900
 
 : "${GODADDY_PAT:?GODADDY_PAT is not set. Add it as a secret in the production environment, not as a repository secret.}"

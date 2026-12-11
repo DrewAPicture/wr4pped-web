@@ -23,10 +23,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 jobs:
   deploy:
     if: github.event_name == 'workflow_dispatch' || vars.GODADDY_AUTO_DEPLOY == 'true'
@@ -34,6 +30,10 @@ jobs:
     # Holds GODADDY_PAT. Limit its deployment branches to main and prod so no
     # other branch's workflow run can read the token.
     environment: production
+    # On the job, not the workflow, so skipped push runs don't take a slot.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     timeout-minutes: 40
     steps:
       # The app source always comes from prod. On a push, take the pushed

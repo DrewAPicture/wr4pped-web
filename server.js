@@ -33,8 +33,9 @@ app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
 // The homepage and dashboard HTML live in pages/ and are only served by their routes below
-// (stamped asset URLs, login check on the dashboard). Static skips any .html path (decoded,
-// as static resolves it) so stale copies an old deploy left in public/ are never served.
+// (stamped asset URLs, login check on the dashboard). Static skips any decoded path with a
+// .html segment (so /x.html/. or /x.html/y/.. too) so stale copies an old deploy left in
+// public/ are never served.
 app.get('/index.html', (req, res) => res.redirect(301, '/'));
 app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
 const serveStatic = express.static(path.join(__dirname, 'public'), { index: false });
@@ -45,7 +46,7 @@ app.use((req, res, next) => {
   } catch {
     return next();
   }
-  if (/\.html$/i.test(decoded)) return next();
+  if (/\.html(\/|$)/i.test(decoded)) return next();
   serveStatic(req, res, next);
 });
 

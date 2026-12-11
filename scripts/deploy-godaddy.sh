@@ -28,7 +28,7 @@ esac
 POLL_SECONDS=5
 POLL_TIMEOUT_SECONDS=900
 
-: "${GODADDY_PAT:?GODADDY_PAT is not set. Add it as a repository secret.}"
+: "${GODADDY_PAT:?GODADDY_PAT is not set. Add it as a secret in the production environment, not as a repository secret.}"
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT

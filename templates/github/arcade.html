@@ -575,7 +575,7 @@ function wr4ppedNormalize(raw) {
         ageGlyphs[data.badges.accountAge.id] || '🏷️',
         data.badges.accountAge.id,
         data.badges.accountAge.range + ' on GitHub — tap me',
-        function(){ openModal('Account age', 'This GitHub account is ' + data.badges.accountAge.range + ' old', ageTiers, data.badges.accountAge.id); }
+        function(){ openModal('Account age', 'In ' + data.year + ', this GitHub account was ' + data.badges.accountAge.range + ' old', ageTiers, data.badges.accountAge.id); }
       );
     }
 

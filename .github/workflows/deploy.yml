@@ -30,14 +30,26 @@ jobs:
     environment: production
     timeout-minutes: 40
     steps:
+      # The app source always comes from prod.
       - name: Checkout prod
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: prod
+          path: app
+
+      # The deploy script comes from the ref this workflow runs from, so a
+      # manual run from main works before the script has been released to prod.
+      - name: Checkout deploy script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: ci
+          sparse-checkout: scripts/deploy-godaddy.sh
+          sparse-checkout-cone-mode: false
 
       - name: Deploy to Node.js Hosting
+        working-directory: app
         env:
           GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
           GODADDY_APP_ID: ${{ vars.GODADDY_APP_ID }}
           PUBLISH: ${{ inputs.publish }}
-        run: scripts/deploy-godaddy.sh
+        run: bash ../ci/scripts/deploy-godaddy.sh

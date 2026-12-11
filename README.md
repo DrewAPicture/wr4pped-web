@@ -165,7 +165,7 @@ Setup, once:
 2. Save it as the repository secret `GODADDY_PAT` (Settings → Secrets and variables → Actions). Never paste it anywhere else.
 3. If the account has more than one Node.js app, set the repository variable `GODADDY_APP_ID` to this app's id. With a single app the workflow finds it.
 
-To deploy by hand, run **Deploy** from the Actions tab. Run it with mode `preview` to upload `prod` to preview only, check the preview, then run it again with mode `publish-preview`, which publishes what is already in preview without uploading again, so the build you checked is the one that goes live. Mode `preview-and-publish` does both in one run.
+To deploy by hand, run **Deploy** from the Actions tab. Run it with mode `preview` to upload `prod` to preview only, check the preview, then run it again with mode `publish-preview`, which publishes what is already in preview without uploading again, so the build you checked is the one that goes live, as long as nothing else (another `preview` run or an automatic release deploy) has uploaded to preview in between. Mode `preview-and-publish` does both in one run.
 
 To deploy every release automatically, set the repository variable `GODADDY_AUTO_DEPLOY` to `true`. `release-finalize.yml` then runs the deploy, publish included, right after it tags the release.
 

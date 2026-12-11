@@ -32,8 +32,9 @@ if (process.env.TRUST_PROXY) {
 app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
-// index: false so "/" reaches the route below instead of the raw index.html.
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+// The homepage and dashboard HTML live in pages/, not public/, so they're only reachable
+// through the routes below (with stamped asset URLs and the dashboard's login check).
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Cache-busting: local .css/.js URLs in the homepage and dashboard get ?v=<boot time>, so
 // each deploy (which restarts the app) changes them and no cache can pair new HTML with an
@@ -42,7 +43,7 @@ const ASSET_VERSION = Date.now().toString(36);
 const pages = {};
 for (const name of ['index.html', 'dashboard.html']) {
   pages[name] = fs
-    .readFileSync(path.join(__dirname, 'public', name), 'utf8')
+    .readFileSync(path.join(__dirname, 'pages', name), 'utf8')
     .replace(/\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g, `$1="$2?v=${ASSET_VERSION}"`);
 }
 function sendPage(res, name) {
@@ -60,6 +61,10 @@ app.get('/dashboard', requireAuth, (req, res) => {
 app.get('/', (req, res) => {
   sendPage(res, 'index.html');
 });
+
+// Old direct URLs to the page files.
+app.get('/index.html', (req, res) => res.redirect(301, '/'));
+app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
 
 // Last-resort handler for errors passed to next(), including rejected async handlers.
 // Client errors raised by middleware (bad JSON body, oversized body, malformed URL)

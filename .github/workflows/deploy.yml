@@ -31,14 +31,14 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: production
     timeout-minutes: 40
     steps:
-      # The app source always comes from prod.
+      # The app source always comes from prod. After a release, take the
+      # release's own merge commit, so a later merge to prod can't ride along.
       - name: Checkout prod
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: prod
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || 'prod' }}
           path: app
 
       # The deploy script comes from the ref a manual run is started from, so a

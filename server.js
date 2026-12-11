@@ -1,3 +1,4 @@
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const express = require('express');
@@ -31,18 +32,33 @@ if (process.env.TRUST_PROXY) {
 app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
-app.use(express.static(path.join(__dirname, 'public')));
+// index: false so "/" reaches the route below instead of the raw index.html.
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+
+// Cache-busting: local .css/.js URLs in the homepage and dashboard get ?v=<boot time>, so
+// each deploy (which restarts the app) changes them and no cache can pair new HTML with an
+// old stylesheet or script. The HTML itself is no-cache so it's always revalidated.
+const ASSET_VERSION = Date.now().toString(36);
+const pages = {};
+for (const name of ['index.html', 'dashboard.html']) {
+  pages[name] = fs
+    .readFileSync(path.join(__dirname, 'public', name), 'utf8')
+    .replace(/\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g, `$1="$2?v=${ASSET_VERSION}"`);
+}
+function sendPage(res, name) {
+  res.set('Cache-Control', 'no-cache').type('html').send(pages[name]);
+}
 
 app.use('/auth', authRoutes);
 app.use('/api', apiRoutes);
 app.use('/w', publicRoutes);
 
 app.get('/dashboard', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+  sendPage(res, 'dashboard.html');
 });
 
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  sendPage(res, 'index.html');
 });
 
 // Last-resort handler for errors passed to next(), including rejected async handlers.

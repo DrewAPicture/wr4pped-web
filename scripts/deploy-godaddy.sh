@@ -35,18 +35,25 @@ trap 'rm -rf "$workdir"' EXIT
 
 # api METHOD PATH [extra curl args...]
 # Prints the response body and keeps the headers in $workdir/headers.
-# Retries on 429 and 5xx, fails on any other non-2xx.
+# Retries on 429, 5xx and network errors (and 404 when RETRY_404=1, for a job
+# that was just created), fails on any other non-2xx.
 api() {
   local method="$1" path="$2"; shift 2
   local attempt status body_file="$workdir/body"
   for attempt in 1 2 3 4 5; do
-    status="$(curl -sS -o "$body_file" -D "$workdir/headers" -w '%{http_code}' -X "$method" \
+    status="$(curl -sS --connect-timeout 20 --max-time 300 -o "$body_file" -D "$workdir/headers" -w '%{http_code}' -X "$method" \
       -H "Authorization: Bearer $GODADDY_PAT" \
       -H "Accept: application/json" \
       "$@" "$API$path")" || status="000"
     case "$status" in
       2??) cat "$body_file"; return 0 ;;
-      429|5??|000)
+      429|5??|000|404)
+        if [[ "$status" == "404" && "${RETRY_404:-}" != "1" ]]; then
+          echo "::error::$method $path returned 404" >&2
+          cat "$body_file" >&2; echo >&2
+          return 1
+        fi
+        (( attempt == 5 )) && break
         echo "::warning::$method $path returned $status (attempt $attempt), retrying" >&2
         sleep $((attempt * 10)) ;;
       *)
@@ -82,7 +89,7 @@ extract_id() {
 wait_for() {
   local path="$1" label="$2" waited=0 body status
   while :; do
-    body="$(api GET "$path")"
+    body="$(RETRY_404=1 api GET "$path")"
     status="$(jq -r '.status // empty' <<<"$body" 2>/dev/null)" || status=""
     echo "$label: ${status:-unknown}"
     case "${status^^}" in
@@ -167,7 +174,8 @@ fi
 wait_for "/apps/$app_id/deployments/$deployment_id" "Publish to live"
 
 # 5. Report the live environment's state.
-api GET "/apps/$app_id/status" | jq '{status, variants}' || true
+# Best effort: a failure here shouldn't mark a finished deploy as failed.
+{ api GET "/apps/$app_id/status" 2>/dev/null | jq '{status, variants}'; } || echo "Couldn't read the app status."
 if [[ "$PUBLISH" == "only" ]]; then
   echo "Published preview to live."
 else

@@ -32,12 +32,9 @@ if (process.env.TRUST_PROXY) {
 app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
-// The homepage and dashboard HTML live in pages/, not public/, so they're only reachable
-// through the routes below (with stamped asset URLs and the dashboard's login check).
-// The old URLs redirect before static, and index: false keeps "/" on its route, so stale
-// copies left in public/ by an earlier deploy are never served. Static also skips any .html
-// path (checked decoded, as static resolves it), so /%69ndex.html or //index.html can't
-// reach a stale copy either.
+// The homepage and dashboard HTML live in pages/ and are only served by their routes below
+// (stamped asset URLs, login check on the dashboard). Static skips any .html path (decoded,
+// as static resolves it) so stale copies an old deploy left in public/ are never served.
 app.get('/index.html', (req, res) => res.redirect(301, '/'));
 app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
 const serveStatic = express.static(path.join(__dirname, 'public'), { index: false });

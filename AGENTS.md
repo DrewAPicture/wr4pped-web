@@ -19,7 +19,7 @@ Plain Express (no frontend framework), MySQL via `mysql2` (GoDaddy Node.js Hosti
 
 ## Releasing
 
-Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to cut a release: it reads the current version from `prod`, bumps it, branches `release/x.x.y` off `main`'s latest, and opens the release PR against `prod`. Merging that PR triggers `.github/workflows/release-finalize.yml`, which tags the release and creates the GitHub release — do not merge a release PR yourself unless you mean to ship it.
+Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to cut a release: it reads the current version from `prod`, bumps it, branches `release/x.x.y` off `main`'s latest, and opens the release PR against `prod`. Merging that PR triggers `.github/workflows/release-finalize.yml`, which tags the release and creates the GitHub release, and, when the `GODADDY_AUTO_DEPLOY` repository variable is `true`, deploys it to live — do not merge a release PR yourself unless you mean to ship it.
 
 ## Deploying
 

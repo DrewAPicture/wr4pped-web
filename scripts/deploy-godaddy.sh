@@ -34,12 +34,13 @@ workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 
 # api METHOD PATH [extra curl args...]
-# Prints the response body. Retries on 429 and 5xx, fails on any other non-2xx.
+# Prints the response body and keeps the headers in $workdir/headers.
+# Retries on 429 and 5xx, fails on any other non-2xx.
 api() {
   local method="$1" path="$2"; shift 2
   local attempt status body_file="$workdir/body"
   for attempt in 1 2 3 4 5; do
-    status="$(curl -sS -o "$body_file" -w '%{http_code}' -X "$method" \
+    status="$(curl -sS -o "$body_file" -D "$workdir/headers" -w '%{http_code}' -X "$method" \
       -H "Authorization: Bearer $GODADDY_PAT" \
       -H "Accept: application/json" \
       "$@" "$API$path")" || status="000"
@@ -59,13 +60,22 @@ api() {
   return 1
 }
 
-# Pull the new job's id out of a 202 response. The docs don't show the response
-# body, so accept the likely field names and fall back to the links[rel=self] URL.
+# Pull the new job's id out of the last api call's 202 response. The docs don't
+# show the response body, so accept the likely field names (string or number),
+# then the links[rel=self] URL, then the Location header.
 extract_id() {
-  jq -r '
-    [ .id, .importId, .deploymentId, .operationId,
-      ((.links // [])[]? | select(.rel == "self") | .href | split("/") | last) ]
-    | map(select(type == "string" and . != "")) | first // empty'
+  local id
+  id="$(jq -r '
+    objects
+    | [ .id, .importId, .deploymentId, .operationId,
+        ((.links // [])[]? | objects | select(.rel == "self") | .href | strings | split("/") | last) ]
+    | map(select(type == "string" or type == "number") | tostring | select(. != ""))
+    | first // empty' 2>/dev/null)" || id=""
+  if [[ -z "$id" ]]; then
+    id="$(tr -d '\r' <"$workdir/headers" | sed -n 's/^[Ll]ocation:[[:space:]]*//p' | tail -n1)"
+    id="${id%%\?*}"; id="${id%/}"; id="${id##*/}"
+  fi
+  printf '%s' "$id"
 }
 
 # wait_for PATH LABEL: poll until status is COMPLETED, fail on FAILED or timeout.
@@ -73,9 +83,9 @@ wait_for() {
   local path="$1" label="$2" waited=0 body status
   while :; do
     body="$(api GET "$path")"
-    status="$(jq -r '.status // empty' <<<"$body")"
+    status="$(jq -r '.status // empty' <<<"$body" 2>/dev/null)" || status=""
     echo "$label: ${status:-unknown}"
-    case "$status" in
+    case "${status^^}" in
       COMPLETED|SUCCEEDED|SUCCESS) return 0 ;;
       FAILED|ERROR|CANCELLED|CANCELED)
         echo "::error::$label $status" >&2
@@ -104,7 +114,12 @@ if [[ -z "$app_id" ]]; then
     jq -r "$list | .[] | \"  \\(.id)  \\(.name // \"\")\"" <<<"$apps" >&2 || true
     exit 1
   fi
-  app_id="$(jq -r "$list | .[0].id" <<<"$apps")"
+  app_id="$(jq -r "$list | .[0] | (.id // .appId // empty) | tostring" <<<"$apps")"
+  if [[ -z "$app_id" ]]; then
+    echo "::error::Couldn't find the app id in the apps list; set the GODADDY_APP_ID repository variable." >&2
+    jq . <<<"$apps" >&2 || echo "$apps" >&2
+    exit 1
+  fi
 fi
 echo "App: $app_id"
 

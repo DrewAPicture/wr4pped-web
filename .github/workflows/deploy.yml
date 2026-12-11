@@ -12,10 +12,14 @@ on:
         default: true
   workflow_dispatch:
     inputs:
-      publish:
-        description: "Publish to live after updating preview (off = update preview only)"
-        type: boolean
-        default: false
+      mode:
+        description: "preview: upload prod to preview only. publish-preview: publish what is already in preview, no upload. preview-and-publish: upload prod, then publish it."
+        type: choice
+        options:
+          - preview
+          - publish-preview
+          - preview-and-publish
+        default: preview
 
 permissions:
   contents: read
@@ -51,5 +55,10 @@ jobs:
         env:
           GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
           GODADDY_APP_ID: ${{ vars.GODADDY_APP_ID }}
-          PUBLISH: ${{ inputs.publish }}
+          # workflow_call passes the publish boolean; workflow_dispatch passes mode.
+          PUBLISH: >-
+            ${{ inputs.mode == 'publish-preview' && 'only'
+            || inputs.mode == 'preview-and-publish' && 'true'
+            || inputs.mode == 'preview' && 'false'
+            || inputs.publish }}
         run: bash ../ci/scripts/deploy-godaddy.sh

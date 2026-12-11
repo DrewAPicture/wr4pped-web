@@ -11,13 +11,20 @@
 #   GODADDY_APP_ID  optional. The app to deploy. When unset, the account's only
 #                   Node.js app is used; with several apps it must be set.
 #   PUBLISH         optional. "true" (default) publishes to live after the
-#                   upload; "false" stops once preview is updated.
+#                   upload; "false" stops once preview is updated; "only"
+#                   skips the upload and publishes what is already in preview
+#                   (use it after checking a preview-only run, so the build
+#                   that was checked is the one that goes live).
 #
 # Docs: https://developer.godaddy.com/en/docs/api-users/hosting/workflows/deploy-nodejs-app
 set -euo pipefail
 
 API="https://api.godaddy.com/v1/hosting"
 PUBLISH="${PUBLISH:-true}"
+case "$PUBLISH" in
+  true|false|only) ;;
+  *) echo "::error::PUBLISH must be true, false or only (got '$PUBLISH')" >&2; exit 1 ;;
+esac
 POLL_SECONDS=5
 POLL_TIMEOUT_SECONDS=900
 
@@ -101,27 +108,34 @@ if [[ -z "$app_id" ]]; then
 fi
 echo "App: $app_id"
 
-# 2. Zip the source. git archive only includes tracked files, so .env and
-#    node_modules never go in; the platform runs npm install itself.
-zip="$workdir/source.zip"
-git archive --format=zip -o "$zip" HEAD -- . ':(exclude).github' ':(exclude).claude'
-echo "Source: $(git rev-parse --short HEAD) ($(du -h "$zip" | cut -f1))"
+# 2-3. Zip the source and upload it to preview. git archive only includes
+#      tracked files, so .env and node_modules never go in; the platform runs
+#      npm install itself.
+update_preview() {
+  local zip="$workdir/source.zip" import import_id
+  git archive --format=zip -o "$zip" HEAD -- . ':(exclude).github' ':(exclude).claude'
+  echo "Source: $(git rev-parse --short HEAD) ($(du -h "$zip" | cut -f1))"
 
-# 3. Update preview.
-import="$(api POST "/apps/$app_id/imports" \
-  -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
-  -F "file=@$zip;type=application/zip")"
-import_id="$(extract_id <<<"$import")"
-if [[ -z "$import_id" ]]; then
-  echo "::error::Couldn't find the import id in the upload response:" >&2
-  echo "$import" >&2
-  exit 1
-fi
-wait_for "/apps/$app_id/imports/$import_id" "Preview update"
+  import="$(api POST "/apps/$app_id/imports" \
+    -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+    -F "file=@$zip;type=application/zip")"
+  import_id="$(extract_id <<<"$import")"
+  if [[ -z "$import_id" ]]; then
+    echo "::error::Couldn't find the import id in the upload response:" >&2
+    echo "$import" >&2
+    exit 1
+  fi
+  wait_for "/apps/$app_id/imports/$import_id" "Preview update"
+}
 
-if [[ "$PUBLISH" != "true" ]]; then
-  echo "Preview updated. Skipping publish (PUBLISH=$PUBLISH)."
-  exit 0
+if [[ "$PUBLISH" == "only" ]]; then
+  echo "Skipping the upload (PUBLISH=only); publishing what is already in preview."
+else
+  update_preview
+  if [[ "$PUBLISH" == "false" ]]; then
+    echo "Preview updated. Skipping publish (PUBLISH=false)."
+    exit 0
+  fi
 fi
 
 # 4. Publish to live.
@@ -139,4 +153,8 @@ wait_for "/apps/$app_id/deployments/$deployment_id" "Publish to live"
 
 # 5. Report the live environment's state.
 api GET "/apps/$app_id/status" | jq '{status, variants}' || true
-echo "Published $(git rev-parse --short HEAD) to live."
+if [[ "$PUBLISH" == "only" ]]; then
+  echo "Published preview to live."
+else
+  echo "Published $(git rev-parse --short HEAD) to live."
+fi

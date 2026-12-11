@@ -67,14 +67,16 @@ api() {
   return 1
 }
 
-# Pull the new job's id out of the last api call's 202 response. The docs don't
-# show the response body, so accept the likely field names (string or number),
-# then the links[rel=self] URL, then the Location header.
+# extract_id FIELD: pull the new job's id out of the last api call's 202
+# response. The docs don't show the response body, so try the job-specific
+# FIELD (importId or deploymentId) first, so a wrapper's own id isn't picked,
+# then the likely generic names (string or number), then the links[rel=self]
+# URL, then the Location header.
 extract_id() {
-  local id
-  id="$(jq -r '
+  local field="$1" id
+  id="$(jq -r --arg f "$field" '
     objects
-    | [ .id, .importId, .deploymentId, .operationId,
+    | [ .[$f], .id, .operationId,
         ((.links // [])[]? | objects | select(.rel == "self") | .href | strings | split("/") | last) ]
     | map(select(type == "string" or type == "number") | tostring | select(. != ""))
     | first // empty' 2>/dev/null)" || id=""
@@ -141,7 +143,7 @@ update_preview() {
   import="$(api POST "/apps/$app_id/imports" \
     -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
     -F "file=@$zip;type=application/zip")"
-  import_id="$(extract_id <<<"$import")"
+  import_id="$(extract_id importId <<<"$import")"
   if [[ -z "$import_id" ]]; then
     echo "::error::Couldn't find the import id in the upload response:" >&2
     echo "$import" >&2
@@ -165,7 +167,7 @@ deployment="$(api POST "/apps/$app_id/deployments" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
   -d '{}')"
-deployment_id="$(extract_id <<<"$deployment")"
+deployment_id="$(extract_id deploymentId <<<"$deployment")"
 if [[ -z "$deployment_id" ]]; then
   echo "::error::Couldn't find the deployment id in the publish response:" >&2
   echo "$deployment" >&2

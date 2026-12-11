@@ -18,23 +18,29 @@ There are two ways to publish:
 2. It sends the data blob straight to `POST /api/wraps` with that code — no data gist, no browser step, no wr4pped login.
 3. You get back a `/w/<id>` link. Republishing the same kind and year keeps the same link.
 
-The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which allow public data reads only (public gists, and secret gists by id), never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` can't yet be listed or unpublished from the dashboard.
+The `unpublish` skill takes a wrap down the same way: it proves your account with an unpublish challenge, then asks `POST /api/wraps/unpublish` to delete that kind and year. The link stops working at once, and publishing that year again later gives it a new link.
 
-## Publishing from the skill (API)
+The dashboard flow supports only public gists. Gists are fetched with the OAuth app's own credentials (see [GitHub API rate limits](#github-api-rate-limits)), which allow public data reads only (public gists, and secret gists by id), never with a user's token: GitHub login there only identifies who's publishing (for the per-account dashboard and unpublishing), not what can be fetched. No GitHub access token is ever requested or stored by either flow. Wraps published through `POST /api/wraps` aren't listed on the dashboard; the `unpublish` skill removes them.
+
+## Publishing and unpublishing from the skill (API)
 
 All endpoints are unauthenticated JSON. Returned URLs are built from `PUBLIC_BASE_URL` (bare paths when it's unset).
 
-1. `POST /api/wraps/challenge` — body `{}` →
-   `{ "challenge", "secret", "verifyFile": "wr4pped-verify.txt", "verifyContent": "wr4pped-verify:<challenge>", "expiresIn": 600 }`.
-   The server stores the challenge, a SHA-256 hash of the secret (never the secret itself) and an expiry 10 minutes out.
+1. `POST /api/wraps/challenge` — body `{ "action": "publish" | "unpublish" }` →
+   `{ "challenge", "secret", "action", "verifyFile": "wr4pped-verify.txt", "verifyContent": "wr4pped-verify:<action>:<challenge>", "expiresIn": 600 }`.
+   The server stores the challenge, its action, a SHA-256 hash of the secret (never the secret itself) and an expiry 10 minutes out. The action decides which endpoint the resulting code works on: a publish code can't unpublish, and an unpublish code can't publish.
 2. The client creates a **secret** gist (`gh gist create`, without `--public`) containing exactly one file, `wr4pped-verify.txt`, whose content is `verifyContent` (a trailing newline is fine).
 3. `POST /api/wraps/verify` — body `{ "challenge", "secret", "gistId" }` (`gistId` may be a gist ID or URL) →
-   `{ "publishCode", "login", "expiresIn": 300 }`.
-   The server checks the challenge is pending, unexpired and that the secret matches; spends one of the challenge's 5 verify attempts; fetches the gist from the GitHub API (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a publish code (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content, GitHub unavailable) leaves the challenge pending, so the client can fix the gist and retry, up to 5 verify attempts in all; after that, or once it expires, verify returns `invalid_challenge` and the client must request a new challenge. A wrong or malformed secret doesn't spend an attempt.
-4. `POST /api/wraps` — body `{ "publishCode", "blob": { ...wr4pped github blob... } }` (body limit 1 MB) →
-   `{ "url": "<base>/w/<id>", "importedAt": "<ISO time>", "updated": true|false }`.
-   The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its `/w/<id>` URL. The ticker shows the owner's current GitHub login, refreshed for all of the account's years on each publish. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
-5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether publishing succeeded or not.
+   `{ "code", "action", "login", "expiresIn": 300 }`.
+   The server checks the challenge is pending, unexpired and that the secret matches; spends one of the challenge's 5 verify attempts; fetches the gist from the GitHub API (10-second timeout); requires `wr4pped-verify.txt` whose trimmed content equals `wr4pped-verify:<action>:<challenge>`; then records the gist owner's numeric GitHub id and login and issues a code for the challenge's action (stored hashed) bound to them. A challenge verifies once: a second verify fails. A failed check (gist missing, wrong content, GitHub unavailable) leaves the challenge pending, so the client can fix the gist and retry, up to 5 verify attempts in all; after that, or once it expires, verify returns `invalid_challenge` and the client must request a new challenge. A wrong or malformed secret doesn't spend an attempt.
+4. Then one of:
+   - **Publish:** `POST /api/wraps` — body `{ "code", "blob": { ...wr4pped github blob... } }` with a publish code (body limit 1 MB) →
+     `{ "url": "<base>/w/<id>", "importedAt": "<ISO time>", "updated": true|false }`.
+     The blob must pass schema validation, be of kind `github`, and its `login` must equal the verified owner's login (case-insensitive). Wraps are keyed on (kind, GitHub account id, year): republishing the same year updates the wrap and keeps its `/w/<id>` URL. The ticker shows the owner's current GitHub login, refreshed for all of the account's years on each publish. The publish code is consumed only when the publish succeeds; it still expires 5 minutes after verification.
+   - **Unpublish:** `POST /api/wraps/unpublish` — body `{ "code", "kind": "github", "year": 2025 }` with an unpublish code →
+     `{ "unpublished": true, "kind", "year", "url": "<base>/w/<id>" }`, where `url` is the link that no longer works.
+     The wrap of that kind and year owned by the verified GitHub account id (so it works after a rename) is deleted outright, payload included: `/w/<id>` and its `og.png` 404 from then on, it drops out of `GET /api/wraps/recent`, and its cached preview images are removed. Publishing that kind and year again later gets a new `/w/<id>`. The code is consumed even when there's nothing to delete (`404 not_published`). Social sites and CDNs may keep showing an already-fetched preview image for up to a day (`og.png` is served with `max-age=86400`).
+5. The client deletes the verification gist afterwards (`gh api -X DELETE gists/<id>`), whether the call succeeded or not.
 
 `GET /api/wraps/recent` — public; powers the homepage ticker: `{ "wraps": [{ "kind", "login", "year", "theme", "url", "importedAt" }] }`. `theme` is picked at random per entry and `url` pins it with `?theme=`.
 
@@ -44,12 +50,13 @@ Errors use `{ "error": { "code": "...", "message": "..." } }`:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `invalid_request` | missing or unparseable `gistId`, or a malformed JSON body |
+| 400 | `invalid_request` | missing or unknown `action`, missing or unparseable `gistId`, an unknown `kind` or a `year` that isn't four digits (unpublish), or a malformed JSON body |
 | 400 | `invalid_challenge` | challenge unknown, expired, already verified or out of verify attempts (5 per challenge), or wrong secret (deliberately not distinguished) |
-| 401 | `invalid_publish_code` | publish code unknown, expired or already used |
+| 401 | `invalid_code` | code unknown, expired, already used, or issued for the other action |
 | 403 | `owner_mismatch` | the blob's `login` isn't the verified gist owner |
 | 404 | `gist_not_found` | GitHub says the gist doesn't exist |
-| 409 | `conflict` | two publishes for the same wrap collided; retry (the code is not consumed) |
+| 404 | `not_published` | unpublish: the verified account has no wrap of that kind and year |
+| 409 | `conflict` | two publishes or unpublishes of the same wrap collided; retry (the code is not consumed) |
 | 413 | `payload_too_large` | body over 1 MB |
 | 422 | `verification_failed` | the gist lacks `wr4pped-verify.txt` with the expected content |
 | 422 | `invalid_schema` | the blob fails validation, isn't kind `github`, or has no four-digit `year` |
@@ -57,7 +64,7 @@ Errors use `{ "error": { "code": "...", "message": "..." } }`:
 | 502 | `github_unavailable` | GitHub couldn't be reached, timed out or refused (e.g. its own rate limit); retry later. The message is fixed text: GitHub's response is never passed through |
 | 500 | `internal_error` | anything else |
 
-Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies and 30 publishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below. Each challenge also allows at most 5 verify attempts that reach GitHub, counted in the database with an atomic increment before the fetch, so it holds across processes.
+Per-IP rate limits (in memory, per process, fixed 10-minute windows): 10 challenges, 20 verifies, 30 publishes and 30 unpublishes. Limits key on Express's `req.ip` (IPv6 clients share one bucket per /64); see `TRUST_PROXY` below. Each challenge also allows at most 5 verify attempts that reach GitHub, counted in the database with an atomic increment before the fetch, so it holds across processes.
 
 ### GitHub API rate limits
 
@@ -68,9 +75,10 @@ Gist fetches (`POST /api/wraps/verify` and the dashboard's `POST /api/publish`) 
 - **The challenge is server-issued and bound to a secret.** Only the client that requested a challenge holds its secret, and the server stores only the secret's hash and compares it in constant time. Copying someone's challenge into your own gist, or finding theirs, gets you nothing without the secret.
 - **Gist ownership proves account ownership.** Only the owner of a GitHub account can create a gist under it, so a gist containing your challenge, owned by account X, proves you control X. The server records X's numeric id and login from GitHub's API response, never from the client.
 - **The verification gist is secret and short-lived.** It's created unlisted, holds nothing but the challenge, and the client deletes it once done.
-- **Codes are single use and short-lived.** Challenges expire after 10 minutes and verify once; publish codes expire 5 minutes after verification and publish once. Each state change is a single conditional `UPDATE` (status and expiry checked in SQL), so concurrent requests can't reuse one. Secrets and codes are 256-bit random values and only their hashes are stored. They may appear in an agent transcript; their short lifetime and single use bound the exposure.
-- **You can only publish as yourself.** A publish code can only publish a blob whose `login` is the verified owner's login, stored under that account's id.
-- **Not covered:** someone who already controls your GitHub account (or your machine while a code is live) can publish as you, and the in-memory rate limits don't coordinate across processes.
+- **Codes are single use and short-lived.** Challenges expire after 10 minutes and verify once; codes expire 5 minutes after verification and are used once. Each state change is a single conditional `UPDATE` (status and expiry checked in SQL), so concurrent requests can't reuse one. Secrets and codes are 256-bit random values and only their hashes are stored. They may appear in an agent transcript; their short lifetime and single use bound the exposure.
+- **Codes are scoped to one action.** The action is fixed when the challenge is issued and written into the gist's content, so the gist says what it authorizes, and each endpoint only accepts codes of its own action.
+- **You can only publish or unpublish as yourself.** A publish code can only publish a blob whose `login` is the verified owner's login, stored under that account's id; an unpublish code can only delete that account's own wraps.
+- **Not covered:** someone who already controls your GitHub account (or your machine while a code is live) can publish or unpublish as you, and the in-memory rate limits don't coordinate across processes.
 
 ## Environment variables
 

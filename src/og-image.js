@@ -156,6 +156,25 @@ function dataVersion(data) {
 
 const inFlight = new Map();
 
+// Deletes a wrap's cached images, except `keep` (a file name) when given.
+async function removeCachedImages(slug, keep) {
+  let files;
+  try {
+    files = await fs.promises.readdir(CACHE_DIR);
+  } catch (err) {
+    if (err.code === 'ENOENT') return; // Nothing cached yet.
+    throw err;
+  }
+  const stale = files.filter((f) => f.startsWith(`${slug}-`) && f.endsWith('.png') && f !== keep);
+  await Promise.all(stale.map((f) => fs.promises.unlink(path.join(CACHE_DIR, f)).catch(() => {})));
+}
+
+// Deletes every cached image of a wrap, for when it's unpublished. `slug` must be a valid
+// wrap ID.
+function purgeOgImages(slug) {
+  return removeCachedImages(slug);
+}
+
 // Returns the PNG for a wrap, from the disk cache or freshly rendered. `slug` must already
 // be a valid wrap ID (it becomes part of a file name), and `data` a validated blob.
 async function ogImage(slug, data) {
@@ -177,10 +196,7 @@ async function ogImage(slug, data) {
       await fs.promises.writeFile(tmp, png);
       await fs.promises.rename(tmp, file);
       // Drop images of this wrap's earlier data.
-      const stale = (await fs.promises.readdir(CACHE_DIR)).filter(
-        (f) => f.startsWith(`${slug}-`) && f.endsWith('.png') && f !== path.basename(file)
-      );
-      await Promise.all(stale.map((f) => fs.promises.unlink(path.join(CACHE_DIR, f)).catch(() => {})));
+      await removeCachedImages(slug, path.basename(file));
     } catch (err) {
       // An unwritable cache only costs a re-render next time.
       console.error('Caching a social preview image failed:', err.message);
@@ -195,4 +211,4 @@ async function ogImage(slug, data) {
   }
 }
 
-module.exports = { ogImage, dataVersion, renderPng, OG_WIDTH: WIDTH, OG_HEIGHT: HEIGHT };
+module.exports = { ogImage, purgeOgImages, dataVersion, renderPng, OG_WIDTH: WIDTH, OG_HEIGHT: HEIGHT };

@@ -6,7 +6,7 @@ argument-hint: "[patch|minor|major]"
 
 # Generate Release
 
-Cuts a `release/x.x.y` branch and opens a PR into `prod` (not `main`). Merging that PR is what triggers `.github/workflows/release-finalize.yml`, which tags the release, creates the GitHub release, deletes the release branch, and, when the `GODADDY_AUTO_DEPLOY` repository variable is `true`, deploys the release to live.
+Cuts a `release/x.x.y` branch and opens a PR into `prod` (not `main`). Merging that PR is what triggers `.github/workflows/release-finalize.yml`, which tags the release, creates the GitHub release, and deletes the release branch. The same merge advances `prod`, which runs `.github/workflows/deploy.yml` and deploys the release to live when the `GODADDY_AUTO_DEPLOY` repository variable is `true`.
 
 `prod` is the single source of truth for "what version is currently released" — `main`'s `package.json` version is not kept in sync (it only reflects the last version that happened to exist on `main` when a release branch was last cut from it) and must never be read as the current version here.
 

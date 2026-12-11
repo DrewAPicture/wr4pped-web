@@ -1,15 +1,14 @@
 name: Deploy
 
 # Uploads prod to GoDaddy Node.js Hosting's preview, then publishes it to live.
-# Runs after a release is finalized (see release-finalize.yml) or by hand from
-# the Actions tab. Needs the GODADDY_PAT repository secret; see README "Deploying".
+# Runs on every push to prod (a release merge) when the GODADDY_AUTO_DEPLOY
+# repository variable is "true", or by hand from the Actions tab. Needs the
+# GODADDY_PAT secret in the production environment; see README "Deploying".
 
 on:
-  workflow_call:
-    inputs:
-      publish:
-        type: boolean
-        default: true
+  # prod only advances when a release PR merges, so this is "after each release".
+  push:
+    branches: [prod]
   workflow_dispatch:
     inputs:
       mode:
@@ -30,25 +29,26 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.GODADDY_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
+    # Holds GODADDY_PAT. Limit its deployment branches to main and prod so no
+    # other branch's workflow run can read the token.
+    environment: production
     timeout-minutes: 40
     steps:
-      # The app source always comes from prod. After a release, take the
-      # release's own merge commit, so a later merge to prod can't ride along.
+      # The app source always comes from prod. On a push, take the pushed
+      # commit, so a later merge to prod can't ride along.
       - name: Checkout prod
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || 'prod' }}
+          ref: ${{ github.event_name == 'push' && github.sha || 'prod' }}
           path: app
 
-      # The deploy script comes from the ref a manual run is started from, so a
-      # run from main works before the script has been released to prod. When
-      # release-finalize calls this, the event is the closed release PR, whose
-      # refs/pull/N/merge ref is stale or gone, so take the script from prod.
+      # The deploy script comes from the ref the run starts from (prod on a
+      # push), so a manual run from main works before the script is released.
       - name: Checkout deploy script
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event_name == 'pull_request' && 'prod' || github.ref }}
           path: ci
           sparse-checkout: scripts/deploy-godaddy.sh
           sparse-checkout-cone-mode: false
@@ -58,10 +58,10 @@ jobs:
         env:
           GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
           GODADDY_APP_ID: ${{ vars.GODADDY_APP_ID }}
-          # workflow_call passes the publish boolean; workflow_dispatch passes mode.
+          # A push publishes; a manual run follows its mode.
           PUBLISH: >-
-            ${{ inputs.mode == 'publish-preview' && 'only'
+            ${{ github.event_name == 'push' && 'true'
+            || inputs.mode == 'publish-preview' && 'only'
             || inputs.mode == 'preview-and-publish' && 'true'
-            || inputs.mode == 'preview' && 'false'
-            || inputs.publish }}
+            || 'false' }}
         run: bash ../ci/scripts/deploy-godaddy.sh

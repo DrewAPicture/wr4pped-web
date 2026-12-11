@@ -34,7 +34,11 @@ app.use(express.json());
 app.use(cookieParser());
 // The homepage and dashboard HTML live in pages/, not public/, so they're only reachable
 // through the routes below (with stamped asset URLs and the dashboard's login check).
-app.use(express.static(path.join(__dirname, 'public')));
+// The old URLs redirect before static, and index: false keeps "/" on its route, so stale
+// copies left in public/ by an earlier deploy are never served.
+app.get('/index.html', (req, res) => res.redirect(301, '/'));
+app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // Cache-busting: local .css/.js URLs in the homepage and dashboard get ?v=<boot time>, so
 // each deploy (which restarts the app) changes them and no cache can pair new HTML with an
@@ -61,10 +65,6 @@ app.get('/dashboard', requireAuth, (req, res) => {
 app.get('/', (req, res) => {
   sendPage(res, 'index.html');
 });
-
-// Old direct URLs to the page files.
-app.get('/index.html', (req, res) => res.redirect(301, '/'));
-app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
 
 // Last-resort handler for errors passed to next(), including rejected async handlers.
 // Client errors raised by middleware (bad JSON body, oversized body, malformed URL)

@@ -32,8 +32,23 @@ if (process.env.TRUST_PROXY) {
 app.post('/api/wraps', express.json({ limit: '1mb' }));
 app.use(express.json());
 app.use(cookieParser());
-// index: false so "/" reaches the route below instead of the raw index.html.
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+// The homepage and dashboard HTML live in pages/ and are only served by their routes below
+// (stamped asset URLs, login check on the dashboard). Static skips any decoded path with a
+// .html segment (so /x.html/. or /x.html/y/.. too) so stale copies an old deploy left in
+// public/ are never served.
+app.get('/index.html', (req, res) => res.redirect(301, '/'));
+app.get('/dashboard.html', (req, res) => res.redirect(301, '/dashboard'));
+const serveStatic = express.static(path.join(__dirname, 'public'), { index: false });
+app.use((req, res, next) => {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(req.path);
+  } catch {
+    return next();
+  }
+  if (/\.html(\/|$)/i.test(decoded)) return next();
+  serveStatic(req, res, next);
+});
 
 // Cache-busting: local .css/.js URLs in the homepage and dashboard get ?v=<boot time>, so
 // each deploy (which restarts the app) changes them and no cache can pair new HTML with an
@@ -42,7 +57,7 @@ const ASSET_VERSION = Date.now().toString(36);
 const pages = {};
 for (const name of ['index.html', 'dashboard.html']) {
   pages[name] = fs
-    .readFileSync(path.join(__dirname, 'public', name), 'utf8')
+    .readFileSync(path.join(__dirname, 'pages', name), 'utf8')
     .replace(/\b(href|src)="(\/[^"?#]+\.(?:css|js))"/g, `$1="$2?v=${ASSET_VERSION}"`);
 }
 function sendPage(res, name) {

@@ -23,4 +23,4 @@ Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to
 
 ## Deploying
 
-Update the app in Node.js Hosting using Git sync or a zip upload in the hosting UI, per the `prod` branch's release state.
+`.github/workflows/deploy.yml` uploads `prod` to Node.js Hosting's preview and publishes it to live through the GoDaddy Hosting API (`scripts/deploy-godaddy.sh`, needs the `GODADDY_PAT` secret). Run it by hand from the Actions tab, or set the `GODADDY_AUTO_DEPLOY` repository variable to `true` to have `release-finalize.yml` deploy every release. See README "Deploying". Never put the token anywhere but the repository secret.

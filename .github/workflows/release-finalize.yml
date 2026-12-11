@@ -37,3 +37,13 @@ jobs:
           gh release create "${{ steps.version.outputs.version }}" \
             --title "v${{ steps.version.outputs.version }}" \
             --generate-notes
+
+  deploy:
+    needs: finalize
+    # Off until the repository variable GODADDY_AUTO_DEPLOY is "true", so the
+    # first deploys can be run and checked by hand from the Actions tab.
+    if: vars.GODADDY_AUTO_DEPLOY == 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      publish: true
+    secrets: inherit

@@ -1,0 +1,43 @@
+name: Deploy
+
+# Uploads prod to GoDaddy Node.js Hosting's preview, then publishes it to live.
+# Runs after a release is finalized (see release-finalize.yml) or by hand from
+# the Actions tab. Needs the GODADDY_PAT repository secret; see README "Deploying".
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to live after updating preview (off = update preview only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    steps:
+      - name: Checkout prod
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: prod
+
+      - name: Deploy to Node.js Hosting
+        env:
+          GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
+          GODADDY_APP_ID: ${{ vars.GODADDY_APP_ID }}
+          PUBLISH: ${{ inputs.publish }}
+        run: scripts/deploy-godaddy.sh

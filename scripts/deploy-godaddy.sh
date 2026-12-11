@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Deploy the checked-out commit to GoDaddy Node.js Hosting through the Hosting API.
+#
+# This does what the two buttons in the hosting panel do:
+#   1. "Update preview": upload a zip of the source to the app's preview environment.
+#   2. "Publish to live": promote preview to the live (publish) environment.
+#
+# Environment:
+#   GODADDY_PAT     required. Personal Access Token with hosting.application:read,
+#                   hosting.source:write and hosting.deployment:execute.
+#   GODADDY_APP_ID  optional. The app to deploy. When unset, the account's only
+#                   Node.js app is used; with several apps it must be set.
+#   PUBLISH         optional. "true" (default) publishes to live after the
+#                   upload; "false" stops once preview is updated.
+#
+# Docs: https://developer.godaddy.com/en/docs/api-users/hosting/workflows/deploy-nodejs-app
+set -euo pipefail
+
+API="https://api.godaddy.com/v1/hosting"
+PUBLISH="${PUBLISH:-true}"
+POLL_SECONDS=5
+POLL_TIMEOUT_SECONDS=900
+
+: "${GODADDY_PAT:?GODADDY_PAT is not set. Add it as a repository secret.}"
+
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+# api METHOD PATH [extra curl args...]
+# Prints the response body. Retries on 429 and 5xx, fails on any other non-2xx.
+api() {
+  local method="$1" path="$2"; shift 2
+  local attempt status body_file="$workdir/body"
+  for attempt in 1 2 3 4 5; do
+    status="$(curl -sS -o "$body_file" -w '%{http_code}' -X "$method" \
+      -H "Authorization: Bearer $GODADDY_PAT" \
+      -H "Accept: application/json" \
+      "$@" "$API$path")" || status="000"
+    case "$status" in
+      2??) cat "$body_file"; return 0 ;;
+      429|5??|000)
+        echo "::warning::$method $path returned $status (attempt $attempt), retrying" >&2
+        sleep $((attempt * 10)) ;;
+      *)
+        echo "::error::$method $path returned $status" >&2
+        cat "$body_file" >&2; echo >&2
+        return 1 ;;
+    esac
+  done
+  echo "::error::$method $path kept failing; giving up" >&2
+  cat "$body_file" >&2; echo >&2
+  return 1
+}
+
+# Pull the new job's id out of a 202 response. The docs don't show the response
+# body, so accept the likely field names and fall back to the links[rel=self] URL.
+extract_id() {
+  jq -r '
+    [ .id, .importId, .deploymentId, .operationId,
+      ((.links // [])[]? | select(.rel == "self") | .href | split("/") | last) ]
+    | map(select(type == "string" and . != "")) | first // empty'
+}
+
+# wait_for PATH LABEL: poll until status is COMPLETED, fail on FAILED or timeout.
+wait_for() {
+  local path="$1" label="$2" waited=0 body status
+  while :; do
+    body="$(api GET "$path")"
+    status="$(jq -r '.status // empty' <<<"$body")"
+    echo "$label: ${status:-unknown}"
+    case "$status" in
+      COMPLETED|SUCCEEDED|SUCCESS) return 0 ;;
+      FAILED|ERROR|CANCELLED|CANCELED)
+        echo "::error::$label $status" >&2
+        jq . <<<"$body" >&2 || echo "$body" >&2
+        return 1 ;;
+    esac
+    if (( waited >= POLL_TIMEOUT_SECONDS )); then
+      echo "::error::$label still ${status:-unknown} after ${POLL_TIMEOUT_SECONDS}s" >&2
+      jq . <<<"$body" >&2 || echo "$body" >&2
+      return 1
+    fi
+    sleep "$POLL_SECONDS"
+    waited=$((waited + POLL_SECONDS))
+  done
+}
+
+# 1. Find the app.
+app_id="${GODADDY_APP_ID:-}"
+if [[ -z "$app_id" ]]; then
+  apps="$(api GET "/apps?appType=NODEJS")"
+  # The list may be a bare array or wrapped in an object.
+  list='if type == "array" then . else (.items // .apps // .data // []) end'
+  count="$(jq "$list | length" <<<"$apps")"
+  if [[ "$count" != "1" ]]; then
+    echo "::error::Found $count Node.js apps; set the GODADDY_APP_ID repository variable to pick one." >&2
+    jq -r "$list | .[] | \"  \\(.id)  \\(.name // \"\")\"" <<<"$apps" >&2 || true
+    exit 1
+  fi
+  app_id="$(jq -r "$list | .[0].id" <<<"$apps")"
+fi
+echo "App: $app_id"
+
+# 2. Zip the source. git archive only includes tracked files, so .env and
+#    node_modules never go in; the platform runs npm install itself.
+zip="$workdir/source.zip"
+git archive --format=zip -o "$zip" HEAD -- . ':(exclude).github' ':(exclude).claude'
+echo "Source: $(git rev-parse --short HEAD) ($(du -h "$zip" | cut -f1))"
+
+# 3. Update preview.
+import="$(api POST "/apps/$app_id/imports" \
+  -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+  -F "file=@$zip;type=application/zip")"
+import_id="$(extract_id <<<"$import")"
+if [[ -z "$import_id" ]]; then
+  echo "::error::Couldn't find the import id in the upload response:" >&2
+  echo "$import" >&2
+  exit 1
+fi
+wait_for "/apps/$app_id/imports/$import_id" "Preview update"
+
+if [[ "$PUBLISH" != "true" ]]; then
+  echo "Preview updated. Skipping publish (PUBLISH=$PUBLISH)."
+  exit 0
+fi
+
+# 4. Publish to live.
+deployment="$(api POST "/apps/$app_id/deployments" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+  -d '{}')"
+deployment_id="$(extract_id <<<"$deployment")"
+if [[ -z "$deployment_id" ]]; then
+  echo "::error::Couldn't find the deployment id in the publish response:" >&2
+  echo "$deployment" >&2
+  exit 1
+fi
+wait_for "/apps/$app_id/deployments/$deployment_id" "Publish to live"
+
+# 5. Report the live environment's state.
+api GET "/apps/$app_id/status" | jq '{status, variants}' || true
+echo "Published $(git rev-parse --short HEAD) to live."

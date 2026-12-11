@@ -157,4 +157,16 @@ The dashboard's paste-a-gist flow and the recent-wraps ticker are already kind-a
 
 ## Deploying
 
-Update the app in Node.js Hosting using Git sync or a zip upload in the hosting UI.
+`.github/workflows/deploy.yml` deploys the `prod` branch to Node.js Hosting through the [GoDaddy Hosting API](https://developer.godaddy.com/en/docs/api-users/hosting/workflows/deploy-nodejs-app). It does what the hosting panel's two buttons do: it uploads a zip of `prod` to the app's preview (`scripts/deploy-godaddy.sh`), then publishes preview to live.
+
+Setup, once:
+
+1. Create a [Personal Access Token](https://developer.godaddy.com/personal-access-token) with the scopes `hosting.application:read`, `hosting.source:write` and `hosting.deployment:execute`. Tokens last at most a year, so note when it expires.
+2. Save it as the repository secret `GODADDY_PAT` (Settings → Secrets and variables → Actions). Never paste it anywhere else.
+3. If the account has more than one Node.js app, set the repository variable `GODADDY_APP_ID` to this app's id. With a single app the workflow finds it.
+
+To deploy by hand, run **Deploy** from the Actions tab. Leave "Publish to live" off to update only the preview, check it, then run it again with the box on.
+
+To deploy every release automatically, set the repository variable `GODADDY_AUTO_DEPLOY` to `true`. `release-finalize.yml` then runs the deploy, publish included, right after it tags the release.
+
+You can still update the app by hand in the hosting UI with Git sync or a zip upload.

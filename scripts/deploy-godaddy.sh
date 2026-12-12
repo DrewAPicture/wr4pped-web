@@ -139,10 +139,18 @@ update_preview() {
   local zip="$workdir/source.zip" import import_id
   git archive --format=zip -o "$zip" HEAD -- . ':(exclude).github' ':(exclude).claude'
   echo "Source: $(git rev-parse --short HEAD) ($(du -h "$zip" | cut -f1))"
+  if (( $(stat -c %s "$zip") >= 100 * 1024 * 1024 )); then
+    echo "::error::The source zip is over the platform's 100 MB limit." >&2
+    exit 1
+  fi
 
-  import="$(api POST "/apps/$app_id/imports" \
+  # ZIP uploads are refused while the app is connected to a GitHub repository.
+  if ! import="$(api POST "/apps/$app_id/imports" \
     -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
-    -F "file=@$zip;type=application/zip")"
+    -F "file=@$zip;type=application/zip")"; then
+    echo "::error::Upload refused. If the app is connected to GitHub in the hosting panel, disconnect it there: ZIP uploads only work once Git sync is off." >&2
+    exit 1
+  fi
   import_id="$(extract_id importId <<<"$import")"
   if [[ -z "$import_id" ]]; then
     echo "::error::Couldn't find the import id in the upload response:" >&2

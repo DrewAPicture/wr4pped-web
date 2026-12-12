@@ -157,4 +157,17 @@ The dashboard's paste-a-gist flow and the recent-wraps ticker are already kind-a
 
 ## Deploying
 
-Update the app in Node.js Hosting using Git sync or a zip upload in the hosting UI.
+`.github/workflows/deploy.yml` deploys the `prod` branch to Node.js Hosting through the [GoDaddy Hosting API](https://developer.godaddy.com/en/docs/api-users/hosting/workflows/deploy-nodejs-app). It does what the hosting panel's two buttons do: it uploads a zip of `prod` to the app's preview (`scripts/deploy-godaddy.sh`), then publishes preview to live.
+
+Setup, once:
+
+1. Disconnect the app from GitHub in the hosting panel. The platform refuses ZIP uploads while an app is Git-synced, and this workflow deploys by ZIP upload.
+2. Create a [Personal Access Token](https://developer.godaddy.com/personal-access-token) with the scopes `hosting.application:read`, `hosting.source:write` and `hosting.deployment:execute`. Tokens last at most a year, so note when it expires.
+3. Create the environment `production` (Settings → Environments). Under "Deployment branches and tags", choose "Selected branches and tags" and add `main` and `prod`, so workflow runs from any other branch can't read the token. Add the token there as the environment secret `GODADDY_PAT`. Never paste it anywhere else.
+4. If the account has more than one Node.js app, set the repository variable `GODADDY_APP_ID` to this app's id. With a single app the workflow finds it.
+
+To deploy by hand, run **Deploy** from the Actions tab. Run it with mode `preview` to upload `prod` to preview only, check the preview, then run it again with mode `publish-preview`, which publishes what is already in preview without uploading again, so the build you checked is the one that goes live, as long as nothing else (another `preview` run or an automatic release deploy) has uploaded to preview in between. Mode `preview-and-publish` does both in one run.
+
+To deploy every release automatically, set the repository variable `GODADDY_AUTO_DEPLOY` to `true`. Every push to `prod`, which happens only when a release PR merges, then runs the deploy, publish included.
+
+You can still update the app by hand in the hosting UI with a zip upload. Reconnecting Git sync stops this workflow from uploading until it's disconnected again.

@@ -19,8 +19,8 @@ Plain Express (no frontend framework), MySQL via `mysql2` (GoDaddy Node.js Hosti
 
 ## Releasing
 
-Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to cut a release: it reads the current version from `prod`, bumps it, branches `release/x.x.y` off `main`'s latest, and opens the release PR against `prod`. Merging that PR triggers `.github/workflows/release-finalize.yml`, which tags the release and creates the GitHub release — do not merge a release PR yourself unless you mean to ship it.
+Use the `generate-release` skill (`.claude/skills/generate-release/SKILL.md`) to cut a release: it reads the current version from `prod`, bumps it, branches `release/x.x.y` off `main`'s latest, and opens the release PR against `prod`. Merging that PR triggers `.github/workflows/release-finalize.yml`, which tags the release and creates the GitHub release; the merge also runs `.github/workflows/deploy.yml`, which deploys it to live when the `GODADDY_AUTO_DEPLOY` repository variable is `true` — do not merge a release PR yourself unless you mean to ship it.
 
 ## Deploying
 
-Update the app in Node.js Hosting using Git sync or a zip upload in the hosting UI, per the `prod` branch's release state.
+`.github/workflows/deploy.yml` uploads `prod` to Node.js Hosting's preview and publishes it to live through the GoDaddy Hosting API (`scripts/deploy-godaddy.sh`, needs the `GODADDY_PAT` secret in the `production` environment). It deploys by ZIP upload, which the platform refuses while the app is connected to GitHub, so Git sync must stay disconnected in the hosting panel. Run it by hand from the Actions tab, or set the `GODADDY_AUTO_DEPLOY` repository variable to `true` to deploy on every push to `prod`. See README "Deploying". Never put the token anywhere but that environment secret.

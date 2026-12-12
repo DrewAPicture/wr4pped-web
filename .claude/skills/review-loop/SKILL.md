@@ -30,7 +30,7 @@ The loop is for PRs into `main` only. Release PRs (`release/x.x.y` into `prod`) 
 
 ## Releases and deploys
 
-Merging to `main` doesn't release or deploy anything. A release is cut separately with the `generate-release` skill, and its PR into `prod` is merged only when Drew means to ship it. Deploying is a manual Git sync or zip upload in the Node.js Hosting UI.
+Merging to `main` doesn't release or deploy anything. A release is cut separately with the `generate-release` skill, and its PR into `prod` is merged only when Drew means to ship it. Deploying runs `.github/workflows/deploy.yml`: by hand from the Actions tab, or on every push to `prod` (a release merge) when the `GODADDY_AUTO_DEPLOY` repository variable is `true`.
 
 ## Reporting
 

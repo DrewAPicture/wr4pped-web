@@ -7,7 +7,8 @@
 #
 # Environment:
 #   GODADDY_PAT     required. Personal Access Token with hosting.application:read,
-#                   hosting.source:write and hosting.deployment:execute.
+#                   hosting.source:read, hosting.source:write and
+#                   hosting.deployment:execute.
 #   GODADDY_APP_ID  optional. The app to deploy. When unset, the account's only
 #                   Node.js app is used; with several apps it must be set.
 #   PUBLISH         optional. "true" (default) publishes to live after the

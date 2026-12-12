@@ -39,7 +39,7 @@ jobs:
       # The app source always comes from prod. On a push, take the pushed
       # commit, so a later merge to prod can't ride along.
       - name: Checkout prod
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.event_name == 'push' && github.sha || 'prod' }}
           path: app
@@ -59,7 +59,7 @@ jobs:
       # The deploy script comes from the ref the run starts from (prod on a
       # push), so a manual run from main works before the script is released.
       - name: Checkout deploy script
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           path: ci
           sparse-checkout: scripts/deploy-godaddy.sh

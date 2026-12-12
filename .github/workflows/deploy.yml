@@ -1,0 +1,79 @@
+name: Deploy
+
+# Uploads prod to GoDaddy Node.js Hosting's preview, then publishes it to live.
+# Runs on every push to prod (a release merge) when the GODADDY_AUTO_DEPLOY
+# repository variable is "true", or by hand from the Actions tab. Needs the
+# GODADDY_PAT secret in the production environment; see README "Deploying".
+
+on:
+  # prod only advances when a release PR merges, so this is "after each release".
+  push:
+    branches: [prod]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview: upload prod to preview only. publish-preview: publish what is already in preview, no upload. preview-and-publish: upload prod, then publish it."
+        type: choice
+        options:
+          - preview
+          - publish-preview
+          - preview-and-publish
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.GODADDY_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    # Holds GODADDY_PAT. Limit its deployment branches to main and prod so no
+    # other branch's workflow run can read the token.
+    environment: production
+    # On the job, not the workflow, so skipped push runs don't take a slot.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    timeout-minutes: 40
+    steps:
+      # The app source always comes from prod. On a push, take the pushed
+      # commit, so a later merge to prod can't ride along.
+      - name: Checkout prod
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'prod' }}
+          path: app
+
+      # A re-run of an old push run keeps its original commit; don't let it
+      # put an older release back on live once prod has moved on.
+      - name: Check the pushed commit is still prod
+        if: github.event_name == 'push'
+        working-directory: app
+        run: |
+          tip="$(git ls-remote origin refs/heads/prod | cut -f1)"
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "::error::prod is now at ${tip:-unknown}, not $GITHUB_SHA; not deploying an older commit. Run Deploy by hand to deploy prod's tip." >&2
+            exit 1
+          fi
+
+      # The deploy script comes from the ref the run starts from (prod on a
+      # push), so a manual run from main works before the script is released.
+      - name: Checkout deploy script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: ci
+          sparse-checkout: scripts/deploy-godaddy.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Deploy to Node.js Hosting
+        working-directory: app
+        env:
+          GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
+          GODADDY_APP_ID: ${{ vars.GODADDY_APP_ID }}
+          # A push publishes; a manual run follows its mode.
+          PUBLISH: >-
+            ${{ github.event_name == 'push' && 'true'
+            || inputs.mode == 'publish-preview' && 'only'
+            || inputs.mode == 'preview-and-publish' && 'true'
+            || 'false' }}
+        run: bash ../ci/scripts/deploy-godaddy.sh

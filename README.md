@@ -162,7 +162,7 @@ The dashboard's paste-a-gist flow and the recent-wraps ticker are already kind-a
 Setup, once:
 
 1. Disconnect the app from GitHub in the hosting panel. The platform refuses ZIP uploads while an app is Git-synced, and this workflow deploys by ZIP upload.
-2. Create a [Personal Access Token](https://developer.godaddy.com/personal-access-token) with the scopes `hosting.application:read`, `hosting.source:write` and `hosting.deployment:execute`. Tokens last at most a year, so note when it expires.
+2. Create a [Personal Access Token](https://developer.godaddy.com/personal-access-token) with the scopes `hosting.application:read`, `hosting.source:read`, `hosting.source:write` and `hosting.deployment:execute`. Without `hosting.source:read` the upload goes through but checking on it fails with a 401. Tokens last at most a year, so note when it expires.
 3. Create the environment `production` (Settings → Environments). Under "Deployment branches and tags", choose "Selected branches and tags" and add `main` and `prod`, so workflow runs from any other branch can't read the token. Add the token there as the environment secret `GODADDY_PAT`. Never paste it anywhere else.
 4. If the account has more than one Node.js app, set the repository variable `GODADDY_APP_ID` to this app's id. With a single app the workflow finds it.
 
